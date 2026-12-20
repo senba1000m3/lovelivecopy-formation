@@ -27,6 +27,7 @@ jobs:
       - run: bunx vitest run
       - run: bun run build
         env:
+          VITE_SITE_ORIGIN: https://${{ github.repository_owner }}.github.io
           VITE_BASE: /${{ github.event.repository.name }}/
       - uses: actions/upload-pages-artifact@v3
         with:
