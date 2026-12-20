@@ -4,7 +4,9 @@
     "youtubeId": "NipPR9qulwg",
     "title": "「REGAIN AGAIN LLLLOVE」定点カメラVer.",
     "artist": "いきづらい部！",
-    "durationSec": 306.2,
+    "durationSec": 294.5,
+    "trimStartSec": 0.5,
+    "trimEndSec": 295.0,
     "file": "songs/NipPR9qulwg.json"
   },
   {
@@ -12,7 +14,9 @@
     "youtubeId": "vbSMcUVF6BI",
     "title": "「ヒミツミチ」定点カメラVer.",
     "artist": "いきづらい部！",
-    "durationSec": 228.6,
+    "durationSec": 217.3,
+    "trimStartSec": 1.1,
+    "trimEndSec": 218.4,
     "file": "songs/vbSMcUVF6BI.json"
   },
   {
@@ -20,7 +24,9 @@
     "youtubeId": "14ygHrtj0HI",
     "title": "「What is my LIFE?」定点カメラVer.",
     "artist": "いきづらい部！",
-    "durationSec": 317.6,
+    "durationSec": 306.2,
+    "trimStartSec": 0.4,
+    "trimEndSec": 306.6,
     "file": "songs/14ygHrtj0HI.json"
   },
   {
@@ -28,7 +34,9 @@
     "youtubeId": "FhHSI-MHatU",
     "title": "「SUPER SUMMER SENSATION!!」定点カメラVer.",
     "artist": "いきづらい部！",
-    "durationSec": 215.9,
+    "durationSec": 200.2,
+    "trimStartSec": 0,
+    "trimEndSec": 200.2,
     "file": "songs/FhHSI-MHatU.json"
   },
   {
@@ -36,7 +44,9 @@
     "youtubeId": "PV9lbj7hH5k",
     "title": "「Dou-Da? DOING!」定点カメラVer.",
     "artist": "いきづらい部！",
-    "durationSec": 235.8,
+    "durationSec": 224.1,
+    "trimStartSec": 0.5,
+    "trimEndSec": 224.6,
     "file": "songs/PV9lbj7hH5k.json"
   },
   {
@@ -44,7 +54,154 @@
     "youtubeId": "yJIvL8rxA_I",
     "title": "「Tale of Primavera」定点カメラVer.",
     "artist": "いきづらい部！",
-    "durationSec": 273.9,
+    "durationSec": 264.55,
+    "trimStartSec": 0.95,
+    "trimEndSec": 265.5,
     "file": "songs/yJIvL8rxA_I.json"
+  },
+  {
+    "id": "XohHORfR39E",
+    "youtubeId": "XohHORfR39E",
+    "title": "「ビタミンSUMMER！」Dance Practice",
+    "artist": "Liella!",
+    "durationSec": 94.6,
+    "trimStartSec": 0.2,
+    "trimEndSec": 94.8,
+    "file": "songs/XohHORfR39E.json",
+    "videos": [
+      {
+        "id": "XohHORfR39E",
+        "label": "ダンス練習（固定カメラ）",
+        "youtubeId": "XohHORfR39E",
+        "offsetSec": 0
+      },
+      {
+        "id": "_rLihz4cQ4E",
+        "label": "アニメ挿入歌 MV",
+        "youtubeId": "_rLihz4cQ4E",
+        "offsetSec": -0.255
+      }
+    ]
+  },
+  {
+    "id": "QQPN7J4eBWs",
+    "youtubeId": "QQPN7J4eBWs",
+    "title": "「Snow halation」フル",
+    "artist": "μ's",
+    "durationSec": 255.65,
+    "trimStartSec": 11,
+    "trimEndSec": 266.65,
+    "file": "songs/QQPN7J4eBWs.json",
+    "videos": [
+      {
+        "id": "QQPN7J4eBWs",
+        "label": "定点（Blooming's）",
+        "youtubeId": "QQPN7J4eBWs"
+      },
+      {
+        "id": "vJ3jNTH2QL0",
+        "label": "公式アニメMV",
+        "youtubeId": "vJ3jNTH2QL0",
+        "offsetSec": 54.22,
+        "clipStartSec": 65,
+        "clipEndSec": 321
+      },
+      {
+        "id": "dix-lB_muio",
+        "label": "公式ライブ（2014）",
+        "youtubeId": "dix-lB_muio",
+        "offsetSec": -10.53,
+        "clipEndSec": 254
+      }
+    ]
+  },
+  {
+    "id": "aeG8SRFnLr4",
+    "youtubeId": "aeG8SRFnLr4",
+    "title": "「未来の僕らは知ってるよ」TVサイズ",
+    "artist": "Aqours",
+    "durationSec": 89.75,
+    "trimStartSec": 3,
+    "trimEndSec": 92.75,
+    "file": "songs/aeG8SRFnLr4.json",
+    "videos": [
+      {
+        "id": "aeG8SRFnLr4",
+        "label": "定点（IDOL☆FESTA）",
+        "youtubeId": "aeG8SRFnLr4"
+      },
+      {
+        "id": "AstXx7hOPvU",
+        "label": "公式スクスタMV",
+        "youtubeId": "AstXx7hOPvU",
+        "offsetSec": -1.79,
+        "clipEndSec": 91
+      },
+      {
+        "id": "GqePp8gJB_M",
+        "label": "ダンスフォーカス",
+        "youtubeId": "GqePp8gJB_M",
+        "offsetSec": -1.09,
+        "clipEndSec": 95,
+        "trackingFile": "songs/GqePp8gJB_M.tracking.json"
+      },
+      {
+        "id": "9YhXs9b_ZIE",
+        "label": "公式アニメCM（60秒）",
+        "youtubeId": "9YhXs9b_ZIE",
+        "offsetSec": -32.33,
+        "clipEndSec": 60
+      }
+    ]
+  },
+  {
+    "id": "SCJpVnb1T88",
+    "youtubeId": "SCJpVnb1T88",
+    "title": "「僕らのLIVE 君とのLIFE」TVサイズ",
+    "artist": "μ's",
+    "durationSec": 141.89,
+    "trimStartSec": 1.9,
+    "trimEndSec": 143.79,
+    "file": "songs/SCJpVnb1T88.json",
+    "videos": [
+      {
+        "id": "SCJpVnb1T88",
+        "label": "定点（9μHz）",
+        "youtubeId": "SCJpVnb1T88"
+      },
+      {
+        "id": "1n-eKFx7FoU",
+        "label": "公式PV（ショート）",
+        "youtubeId": "1n-eKFx7FoU",
+        "offsetSec": -0.743
+      },
+      {
+        "id": "PIqSiExFmhA",
+        "label": "スクスタMV",
+        "youtubeId": "PIqSiExFmhA",
+        "offsetSec": -0.906
+      },
+      {
+        "id": "nLjOwnszPUE",
+        "label": "アニメ1期8話",
+        "youtubeId": "nLjOwnszPUE",
+        "offsetSec": 1.741
+      }
+    ]
+  },
+  {
+    "id": "cYus4NQJAhY",
+    "youtubeId": "cYus4NQJAhY",
+    "title": "「君のこころは輝いてるかい？」フル",
+    "artist": "Aqours",
+    "durationSec": 278.94,
+    "trimStartSec": 2.13,
+    "trimEndSec": 281.07,
+    "file": "songs/cYus4NQJAhY.json",
+    "videos": [
+      { "id": "cYus4NQJAhY", "label": "定点（Planet♡nine）", "youtubeId": "cYus4NQJAhY" },
+      { "id": "fhCIbkySqKI", "label": "公式MV（フル）", "youtubeId": "fhCIbkySqKI", "offsetSec": 77.671 },
+      { "id": "Lj-6nQZM7Cg", "label": "スクスタMV（4K）", "youtubeId": "Lj-6nQZM7Cg", "offsetSec": 1.347 }
+    ]
   }
 ]

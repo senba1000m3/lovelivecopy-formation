@@ -23,4 +23,4 @@ pipeline/checkpoints/
 web/public/sample/
 web/public/mediapipe/
 anti-slop/
-songs/
+/songs/
