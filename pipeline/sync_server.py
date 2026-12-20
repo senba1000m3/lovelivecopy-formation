@@ -1,7 +1,9 @@
 import base64
 import json
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -99,7 +101,11 @@ def audio(key):
             path = next(Path(folder).glob("track.*"), None)
             if not path:
                 raise OSError
-        raw = subprocess.check_output(["ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(path),
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            from imageio_ffmpeg import get_ffmpeg_exe
+            ffmpeg = get_ffmpeg_exe()
+        raw = subprocess.check_output([ffmpeg, "-nostdin", "-loglevel", "error", "-i", str(path),
                                        "-t", "1200", "-ar", str(FS), "-ac", "1", "-f", "f32le", "-"], timeout=35)
     return np.frombuffer(raw, np.float32)
 
@@ -153,6 +159,23 @@ def align(x, y, start=0, end=None):
                 coverage=round(100 * sum(map(len, groups)) / len(windows)))
 
 
+def analyze_request(req):
+    try:
+        key = video_id(req["url"])
+        songs = json.loads((PUBLIC / "songs/index.json").read_text(encoding="utf8"))
+        song = next(s for s in songs if s["id"] == req["song"])
+        result = align(audio(song["id"]), audio(key), song.get("trimStartSec", 0), song.get("trimEndSec"))
+        result["id"] = key
+        result["bilibiliId" if len(key) == 12 else "youtubeId"] = key
+        return 200, result
+    except (ValueError, KeyError, AttributeError, TypeError, StopIteration):
+        return (400, {"error": "曲とURLを確認してください。BilibiliはBV形式の動画URLに対応しています。"})
+    except LookupError:
+        return (422, {"error": "一致する音声が不足しています。別の映像をお試しください。"})
+    except (OSError, subprocess.SubprocessError):
+        return (502, {"error": "音声を取得できません。公開設定とyt-dlp、ffmpegを確認してください。"})
+
+
 class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         return (self.path == "/sync" and self.headers.get("Host") == f"127.0.0.1:{PORT}"
@@ -185,22 +208,15 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 4096:
                 raise ValueError
             req = json.loads(self.rfile.read(size))
-            key = video_id(req["url"])
-            songs = json.loads((PUBLIC / "songs/index.json").read_text(encoding="utf8"))
-            song = next(s for s in songs if s["id"] == req["song"])
-            result = align(audio(song["id"]), audio(key), song.get("trimStartSec", 0), song.get("trimEndSec"))
-            result["id"] = key
-            result["bilibiliId" if len(key) == 12 else "youtubeId"] = key
-            self.reply(200, result)
-        except (ValueError, KeyError, AttributeError, TypeError, StopIteration):
-            self.reply(400, {"error": "曲とURLを確認してください。BilibiliはBV形式の動画URLに対応しています。"})
-        except LookupError:
-            self.reply(422, {"error": "一致する音声が不足しています。別の映像をお試しください。"})
-        except (OSError, subprocess.SubprocessError):
-            self.reply(502, {"error": "音声を取得できません。公開設定とyt-dlp、ffmpegを確認してください。"})
+            self.reply(*analyze_request(req))
+        except ValueError:
+            self.reply(400, {"error": "リクエストを確認してください。"})
         finally:
             BUSY.release()
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    if sys.argv[1:] == ["--once"]:
+        print(json.dumps(analyze_request(json.loads(sys.stdin.buffer.read(4097)))))
+    else:
+        ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

@@ -18,6 +18,7 @@ export function AddVideo({ dialog, song, videos, saved, update }: {
   const [offline, setOffline] = useState(false);
   const [popup, setPopup] = useState<Window | null>(null);
   const local = "http://127.0.0.1:5173";
+  const sameOrigin = location.origin === "http://127.0.0.1:18763";
   const canOpen = ["https://formation.kannkannna.com", "https://senba1000m3.github.io"].includes(location.origin);
   function receive(data: Result & { error?: string }) {
     setOffline(false);
@@ -52,14 +53,15 @@ export function AddVideo({ dialog, song, videos, saved, update }: {
     setError("");
     setResult(undefined);
     try {
-      const res = await fetch("http://127.0.0.1:18762/sync", {
+      const res = await fetch(sameOrigin ? "/api/sync" : "http://127.0.0.1:18762/sync", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ song, url }),
       });
+      if (!res.headers.get("content-type")?.includes("application/json")) throw new Error();
       receive(await res.json());
     } catch {
       setOffline(true);
-      setError(canOpen
+      setError(sameOrigin ? "解析を開始できません。StartFormation.cmd を再起動してください。" : canOpen
         ? "直接接続できません。ローカルネットワークへのアクセスを許可するか、同じPCで練習サイトと StartSync.cmd を起動して下のボタンを押してください。"
         : "解析サービスに接続できません。PCで StartSync.cmd を起動してください。");
     } finally {
@@ -72,7 +74,7 @@ export function AddVideo({ dialog, song, videos, saved, update }: {
         <div className="flex items-center justify-between"><strong>映像を追加</strong>
           <button type="button" onClick={() => dialog.current?.close()}>閉じる</button>
         </div>
-        <p className="text-xs text-soft">PCで StartSync.cmd を起動してください。追加した映像はこのブラウザに保存されます。</p>
+        <p className="text-xs text-soft">{sameOrigin ? "このPCで音声を解析します。" : "PCで StartSync.cmd を起動してください。"}追加した映像はこのブラウザに保存されます。</p>
         <input aria-label="映像URL" required type="url" placeholder="YouTube / Bilibili URL" disabled={busy || !!popup}
           className="min-w-0 rounded border border-edge bg-raised p-2" value={url}
           onChange={e => { setUrl(e.target.value); setResult(undefined); setError(""); }} />
