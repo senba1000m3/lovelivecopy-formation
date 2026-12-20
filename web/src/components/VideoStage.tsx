@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
-import { Eye, EyeOff, Upload } from "lucide-react";
+import { labelAt, type LabelBox } from "../lib/memberLabels";
+import { useEffect, useMemo, useRef } from "react";
+import { Upload } from "lucide-react";
 import type { DancerObservation, FormationDocument, Member } from "@shared/schema/formation.ts";
 import type { VideoSource } from "../hooks/useFormationSource";
 import {
@@ -11,13 +12,16 @@ import {
 import {
   createFileClock,
   createYouTubeClock,
+  practiceClock,
   type VideoClock,
   type VideoClockHandlers,
 } from "../lib/videoClock";
+import { estimateMotion } from "../lib/estimateMotion";
 import { trackKeyAction } from "../lib/trackCycle";
 import { followTransform, viewRect, type CropPath } from "../lib/cropPath";
 
 interface VideoStageProps {
+  startSec: number;
   source: VideoSource;
   loading: boolean;
   doc: FormationDocument;
@@ -27,6 +31,10 @@ interface VideoStageProps {
   selectedTrackId: number | null;
   mirror: boolean;
   showOverlay: boolean;
+  motionEnabled?: boolean;
+  videoOpacity?: number;
+  skeletonScale?: number;
+  timeSec: number;
   followPath: CropPath | null;
   getTime: () => number;
   clockHandlers: Omit<VideoClockHandlers, "onError">;
@@ -39,6 +47,7 @@ interface VideoStageProps {
 }
 
 export function VideoStage({
+  startSec,
   source,
   loading,
   doc,
@@ -48,19 +57,25 @@ export function VideoStage({
   selectedTrackId,
   mirror,
   showOverlay,
+  motionEnabled = false,
+  videoOpacity = 1,
+  skeletonScale = 1,
+  timeSec,
   followPath,
   getTime,
   clockHandlers,
   onClock,
   onError,
-  onToggleOverlay,
   onTogglePlay,
   onSelectTrack,
   onPickVideoFile,
 }: VideoStageProps) {
+  const estimates = useMemo(() => showOverlay && motionEnabled
+    ? estimateMotion(doc, dancers, timeSec) : undefined, [showOverlay, motionEnabled, doc, dancers, timeSec]);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const labelBoxes = useRef<LabelBox[]>([]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomRef = useRef<HTMLDivElement | null>(null);
   const getTimeRef = useRef(getTime);
@@ -81,6 +96,7 @@ export function VideoStage({
     createYouTubeClock({
       container,
       videoId: youtubeId,
+      startSeconds: startSec,
       width: "100%",
       height: "100%",
       handlers: { ...clockHandlers, onError: (m) => onErrorRef.current(m) },
@@ -91,7 +107,8 @@ export function VideoStage({
           return;
         }
         created = clock;
-        onClockRef.current(clock);
+        if (startSec) clock.seek(startSec);
+        onClockRef.current(practiceClock(clock, startSec));
       })
       .catch((err: unknown) => {
         if (!cancelled) onErrorRef.current(err instanceof Error ? err.message : "Player failed");
@@ -101,18 +118,19 @@ export function VideoStage({
       created?.destroy();
       onClockRef.current(null);
     };
-  }, [clockHandlers, youtubeId]);
+  }, [clockHandlers, youtubeId, startSec]);
 
   useEffect(() => {
     const video = videoRef.current;
     if (!fileUrl || !video) return;
     const clock = createFileClock(video, { ...clockHandlers, onError: (m) => onErrorRef.current(m) });
-    onClockRef.current(clock);
+    if (startSec) clock.seek(startSec);
+    onClockRef.current(practiceClock(clock, startSec));
     return () => {
       clock.destroy();
       onClockRef.current(null);
     };
-  }, [clockHandlers, fileUrl]);
+  }, [clockHandlers, fileUrl, startSec]);
 
   const geometryAt = (rect: { width: number; height: number }): OverlayGeometry => {
     const video = videoRef.current;
@@ -152,14 +170,17 @@ export function VideoStage({
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, rect.width, rect.height);
+      labelBoxes.current = [];
       if (!showOverlay || (source.kind === "none" && loading)) return;
-      drawOverlay(ctx, geometry, {
+      labelBoxes.current = drawOverlay(ctx, geometry, {
         doc,
         dancers,
         memberById,
         focusMemberId,
         selectedTrackId,
-      });
+        estimates,
+        skeletonScale,
+      }, { x: 0, y: 0, w: rect.width, h: rect.height });
     };
 
     draw();
@@ -176,7 +197,7 @@ export function VideoStage({
       ro.disconnect();
       if (zoomEl) zoomEl.style.transform = "";
     };
-  }, [dancers, doc, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, source.kind]);
+  }, [dancers, doc, estimates, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, skeletonScale, source.kind]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const box = boxRef.current;
@@ -186,7 +207,7 @@ export function VideoStage({
       return;
     }
     const rect = box.getBoundingClientRect();
-    const track = pickTrack(
+    const track = labelAt(labelBoxes.current, e.clientX - rect.left, e.clientY - rect.top) ?? pickTrack(
       geometryAt(rect),
       dancers,
       e.clientX - rect.left,
@@ -215,9 +236,10 @@ export function VideoStage({
       ref={boxRef}
       className="@container relative mx-auto video-box aspect-video flex-none overflow-hidden rounded-lg bg-black shell:w-[min(100%,calc(100cqh*16/9))]"
     >
-      <div ref={zoomRef} className="absolute inset-0 origin-top-left will-change-transform">
+      <div ref={zoomRef} className="pointer-events-none absolute inset-0 origin-top-left will-change-transform">
         <div
           className={`h-full w-full transition-transform duration-150 ${mirror ? "-scale-x-100" : ""}`}
+          style={{ opacity: videoOpacity }}
         >
           {source.kind === "youtube" && <div ref={hostRef} className="yt-host h-full w-full" />}
           {source.kind === "file" && (
@@ -258,23 +280,10 @@ export function VideoStage({
         tabIndex={source.kind === "none" ? -1 : 0}
         role="group"
         aria-label="Video. Space plays or pauses. Left and right arrows pick a dancer, Escape clears."
-        className={`absolute inset-0 h-full w-full -outline-offset-2 ${
+        className={`absolute inset-0 z-10 h-full w-full -outline-offset-2 ${
           source.kind === "none" ? "pointer-events-none" : showOverlay ? "cursor-crosshair" : "cursor-pointer"
         }`}
       />
-
-      {source.kind !== "none" && (
-        <button
-          type="button"
-          onClick={onToggleOverlay}
-          aria-pressed={showOverlay}
-          aria-label="Overlay"
-          className="btn btn-secondary absolute right-2 top-2 max-w-[calc(100%-1rem)] bg-black/60 min-w-9 px-0 backdrop-blur-sm hover:!bg-black/80 @sm:px-3"
-        >
-          {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-          <span className="hidden @sm:inline">Overlay</span>
-        </button>
-      )}
     </div>
   );
 }
