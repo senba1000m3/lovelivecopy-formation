@@ -37,6 +37,7 @@ class HeightModel:
     elbow: JointFloorModel
     wrist: JointFloorModel
     inliers: int
+    max_height: float = 420.0
 
 
 @dataclass
@@ -166,6 +167,7 @@ def fit_perspective_height_model(raw_frames: list[dict]) -> HeightModel:
         elbow=_fit_joint_model(elb_vs, elb_hs, elb_ratios, -1.25, 860.0, 0.869),
         wrist=_fit_joint_model(wri_vs, wri_hs, wri_ratios, -1.2, 840.0, 0.935),
         inliers=inliers,
+        max_height=max(420.0, float(np.percentile(full_hs, 99)) * 1.1) if inliers >= 30 else 420.0,
     )
 
 
@@ -186,8 +188,8 @@ def expected_height_px(
     model: HeightModel,
 ) -> float:
     if hip_v is not None and 25.0 <= (hip_v - sh_v) <= 260.0:
-        return max(80.0, min(420.0, model.torso_slope * (hip_v - sh_v) + model.torso_intercept))
-    return max(110.0, min(380.0, model.shoulder_slope * sh_v + model.shoulder_intercept))
+        return max(80.0, min(model.max_height, model.torso_slope * (hip_v - sh_v) + model.torso_intercept))
+    return max(110.0, min(model.max_height, model.shoulder_slope * sh_v + model.shoulder_intercept))
 
 
 def _expected_height_at_joint(joint_v: float, jm: JointFloorModel) -> float:

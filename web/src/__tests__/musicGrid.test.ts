@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { createDemoFormationDocument } from "../lib/demoFormation";
 import {
-  getEightCountRange,
+  getCountLoopRange,
   getMusicGridState,
   getSegmentStyle,
-  shiftEightCountRange,
 } from "../lib/musicGrid";
 
 describe("musicGrid", () => {
@@ -35,16 +34,29 @@ describe("musicGrid", () => {
     const doc = createDemoFormationDocument();
     const dur = doc.video.duration_sec;
 
-    const r1 = getEightCountRange(doc.audio, 1.0, dur);
+    const r1 = getCountLoopRange(doc.audio, 1.0, dur);
     expect(r1.start).toBeCloseTo(0);
     expect(r1.end).toBeCloseTo(3);
 
-    const r2 = shiftEightCountRange(doc.audio, r1, 1, dur);
+    const r2 = getCountLoopRange(doc.audio, r1.start, dur, 8, 1);
     expect(r2.start).toBeCloseTo(3);
     expect(r2.end).toBeCloseTo(6);
 
-    const rBack = shiftEightCountRange(doc.audio, r1, -1, dur);
+    const rBack = getCountLoopRange(doc.audio, r1.start, dur, 8, -1);
     expect(rBack.start).toBeCloseTo(0);
+  });
+
+  it("uses actual bar boundaries for longer loops and clips them at the song end", () => {
+    const { audio } = createDemoFormationDocument();
+    const times = [0, 3, 6.2, 9, 11.8, 15];
+    audio.bars_8count = times.slice(1).map((end_sec, i) => ({
+      index: i + 1, start_sec: times[i], end_sec,
+    }));
+    expect(getCountLoopRange(audio, 1, 15, 16)).toEqual({ start: 0, end: 6.2 });
+    expect(getCountLoopRange(audio, 0, 15, 16, 1)).toEqual({ start: 3, end: 9 });
+    expect(getCountLoopRange(audio, 3, 15, 24)).toEqual({ start: 3, end: 11.8 });
+    expect(getCountLoopRange(audio, 3, 15, 32)).toEqual({ start: 3, end: 15 });
+    expect(getCountLoopRange(audio, 10, 14, 32)).toEqual({ start: 9, end: 14 });
   });
 
   it("maps section labels to distinct styles", () => {

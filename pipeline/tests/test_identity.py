@@ -5,11 +5,39 @@ from types import SimpleNamespace
 import numpy as np
 
 from ikizulive_pipeline.paths import VideoPaths
+from ikizulive_pipeline.floor_recovery import planted_floor_line
+from ikizulive_pipeline.occlusion_speed import final_speed_clamp
 from ikizulive_pipeline.reviewed import apply_labels, reviewed_frames, identity_report
 from ikizulive_pipeline.seed_tracking import ambiguous_rows
 
 
 class TestIdentity(unittest.TestCase):
+    def test_new_song_labels_match_review(self):
+        for video_id in ("cYus4NQJAhY", "SCJpVnb1T88"):
+            paths = VideoPaths(video_id)
+            review = json.loads(paths.review.read_text())
+            frames = reviewed_frames(review, review["ranges"], review["frame_count"])
+            for f, labels in json.loads(paths.manual_keyframes.read_text()).items():
+                self.assertEqual(frames[int(f)], {int(k): v for k, v in labels.items()})
+            if video_id == "cYus4NQJAhY":
+                self.assertEqual(frames[2111][474], "chika")
+                self.assertEqual(frames[2111][626], "ruby")
+
+    def test_floor_contact_does_not_span_a_camera_cut(self):
+        values = np.full(100, 800.0)
+        values[18:82] = np.nan
+        values[49] = 350
+        line = planted_floor_line(np.arange(100), values)
+        self.assertTrue(np.isnan(line[49]))
+        self.assertEqual(line[5], 800)
+
+    def test_stage_speed_correction_preserves_image_pose(self):
+        dancers = [dict(x=x, y=0, member_id="a", foot_uv=[x, 30]) for x in (0, 0, 3, 3, 3)]
+        doc = dict(frames=[dict(dancers=[d]) for d in dancers])
+        self.assertGreater(final_speed_clamp(doc, 30), 0)
+        self.assertLessEqual(max(abs(np.diff([d["x"] for d in dancers]))), 4.5 / 30)
+        self.assertEqual(dancers[2]["foot_uv"], [3, 30])
+
     def test_dance_window(self):
         review = dict(frame_count=5, first_dance_frame=1, last_dance_frame=3,
                       ranges={"a": [[1, 3, 7]]})

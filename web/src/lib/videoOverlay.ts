@@ -31,6 +31,8 @@ export interface OverlayState {
   selectedTrackId: number | null;
   estimates?: Map<number, (Vec2 | null)[]>;
   skeletonScale?: number;
+  silhouetteMode?: boolean;
+  backShade?: boolean;
 }
 
 export function computeContainRect(
@@ -78,13 +80,111 @@ export function pickTrack(
   return closestTrack;
 }
 
+function isFacingBack(dancer: DancerObservation): boolean {
+  const kps = dancer.keypoints;
+  if (kps.length < 7) return false;
+  const ls = kps[5];
+  const rs = kps[6];
+  if (!ls || !rs || ls[2] < 0.3 || rs[2] < 0.3) return false;
+  const shoulderDx = ls[0] - rs[0];
+  const shoulderSpan = Math.hypot(shoulderDx, ls[1] - rs[1]);
+  if (shoulderSpan < 8) return false;
+  const nose = kps[0];
+  const faceHidden = !nose || nose[2] < 0.3;
+  return shoulderDx < -shoulderSpan * 0.25 || (shoulderDx < 0 && faceHidden);
+}
+
+function darkenHex(hex: string, factor: number): string {
+  const clean = hex.replace("#", "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return "rgba(0,0,0,0.85)";
+  const r = Math.round(parseInt(clean.slice(0, 2), 16) * factor);
+  const g = Math.round(parseInt(clean.slice(2, 4), 16) * factor);
+  const b = Math.round(parseInt(clean.slice(4, 6), 16) * factor);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function drawBodySilhouette(
+  ctx: CanvasRenderingContext2D,
+  pts: (Vec2 | null)[],
+  color: string,
+  scale: number,
+  bodyH: number,
+  facingBack = false,
+) {
+  const ls = pts[5], rs = pts[6], lh = pts[11], rh = pts[12];
+  const shoulderW = ls && rs ? Math.hypot(rs[0] - ls[0], rs[1] - ls[1]) : bodyH * 0.22;
+  const unit = Math.max(5, Math.min(bodyH * 0.065, shoulderW * 0.28)) * Math.max(0.6, Math.min(2.2, scale));
+  const outline = Math.max(3, unit * 0.45);
+
+  const headCenter = (): Vec2 | null => {
+    const le = pts[3], re = pts[4], nose = pts[0];
+    if (le && re) return [(le[0] + re[0]) / 2, (le[1] + re[1]) / 2 - unit * 0.15];
+    if (nose) return [nose[0], nose[1] - unit * 0.15];
+    return null;
+  };
+  const hc = headCenter();
+  const neck: Vec2 | null = ls && rs ? [(ls[0] + rs[0]) / 2, (ls[1] + rs[1]) / 2] : null;
+
+  const drawPass = (strokeColor: string, fillColor: string, extraW: number) => {
+    const capsule = (a: Vec2 | null, b: Vec2 | null, width: number) => {
+      if (!a || !b) return;
+      ctx.beginPath();
+      ctx.moveTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.lineWidth = width + extraW;
+      ctx.lineCap = "round";
+      ctx.stroke();
+    };
+
+    ctx.fillStyle = fillColor;
+    ctx.strokeStyle = strokeColor;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    if (ls && rs && lh && rh) {
+      ctx.beginPath();
+      ctx.moveTo(ls[0], ls[1]);
+      ctx.lineTo(rs[0], rs[1]);
+      ctx.lineTo(rh[0], rh[1]);
+      ctx.lineTo(lh[0], lh[1]);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = unit * 0.75 + extraW;
+      ctx.stroke();
+    }
+
+    if (hc) {
+      ctx.beginPath();
+      ctx.arc(hc[0], hc[1], unit * 0.95 + extraW * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      if (neck) capsule(hc, neck, unit * 0.55);
+    }
+
+    capsule(pts[5], pts[7], unit * 0.72);
+    capsule(pts[7], pts[9], unit * 0.58);
+    capsule(pts[6], pts[8], unit * 0.72);
+    capsule(pts[8], pts[10], unit * 0.58);
+    capsule(pts[11], pts[13], unit * 0.95);
+    capsule(pts[13], pts[15], unit * 0.72);
+    capsule(pts[12], pts[14], unit * 0.95);
+    capsule(pts[14], pts[16], unit * 0.72);
+  };
+
+  ctx.save();
+  const borderColor = darkenHex(color, facingBack ? 0.22 : 0.42);
+  const fillColor = facingBack ? darkenHex(color, 0.46) : color;
+  drawPass(borderColor, borderColor, outline * 2);
+  drawPass(fillColor, fillColor, 0);
+  ctx.restore();
+}
+
 export function drawOverlay(
   ctx: CanvasRenderingContext2D,
   geometry: OverlayGeometry,
   state: OverlayState,
   viewport = geometry.fit,
 ) {
-  const { doc, dancers, memberById, focusMemberId, selectedTrackId, skeletonScale = 1 } = state;
+  const { doc, dancers, memberById, focusMemberId, selectedTrackId, skeletonScale = 1, silhouetteMode = false, backShade = true } = state;
   const { fit } = geometry;
   const x = Math.max(fit.x, viewport.x) + 3;
   const y = Math.max(fit.y, viewport.y) + 3;
@@ -98,7 +198,7 @@ export function drawOverlay(
   const map = makeMapper(geometry);
 
   for (const dancer of dancers) {
-    if (dancer.visible === false) continue;
+    if (dancer.visible === false || dancer.outOfShot) continue;
     const memberId = resolveMemberId(dancer, doc.track_member_map);
     const member = memberId ? memberById.get(memberId) : undefined;
     const color = member?.color ?? token("--color-mute");
@@ -108,9 +208,10 @@ export function drawOverlay(
 
     const [x1, y1, x2, y2] = dancer.bbox;
     const cx = map.x((x1 + x2) / 2);
-    const estimate = dancer.occluded ? state.estimates?.get(dancer.track_id) : undefined;
+    const estimate = state.estimates?.get(dancer.track_id);
     const head = estimate?.[0];
     const cy = map.y(head ? Math.min(y1, head[1] - 8) : y1);
+    const facingBack = backShade && !dancer.occluded && isFacingBack(dancer);
     if (cx >= x - 3 && cx <= x + bounds.w + 3 && map.y(y2) >= y && cy <= y + bounds.h) {
       labels.push({
         trackId: dancer.track_id, x: cx, y: Math.max(y, cy), color,
@@ -145,24 +246,41 @@ export function drawOverlay(
     ctx.globalAlpha = isDimmed ? 0.18 : isFocused ? 1 : 0.9;
 
     if (dancer.keypoints.length >= 17) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = (isFocused ? 2.6 : 1.7) * skeletonScale;
-      ctx.lineCap = "round";
-      for (const [aIdx, bIdx] of COCO_SKELETON_EDGES) {
-        const kpA = dancer.keypoints[aIdx];
-        const kpB = dancer.keypoints[bIdx];
-        if (!kpA || !kpB || kpA[2] < 0.3 || kpB[2] < 0.3) continue;
-        ctx.beginPath();
-        ctx.moveTo(map.x(kpA[0]), map.y(kpA[1]));
-        ctx.lineTo(map.x(kpB[0]), map.y(kpB[1]));
-        ctx.stroke();
-      }
-      ctx.fillStyle = color;
-      for (const kp of dancer.keypoints) {
-        if (kp[2] < 0.3) continue;
-        ctx.beginPath();
-        ctx.arc(map.x(kp[0]), map.y(kp[1]), isFocused ? 3 : 2, 0, Math.PI * 2);
-        ctx.fill();
+      if (silhouetteMode) {
+        const mappedPts: (Vec2 | null)[] = dancer.keypoints.map((kp, idx) => {
+          const p = kp?.[2] >= 0.3 ? kp : estimate?.[idx];
+          return p ? [map.x(p[0]), map.y(p[1])] : null;
+        });
+        const bodyH = Math.max(20, Math.abs(map.y(y2) - map.y(y1)));
+        ctx.save();
+        ctx.globalAlpha = isDimmed ? 0.14 : isFocused ? 0.72 : 0.52;
+        drawBodySilhouette(ctx, mappedPts, color, skeletonScale, bodyH, facingBack);
+        ctx.restore();
+      } else {
+        const lineColor = facingBack ? darkenHex(color, 0.48) : color;
+        ctx.strokeStyle = lineColor;
+        ctx.lineWidth = (isFocused ? 2.6 : 1.7) * skeletonScale;
+        ctx.lineCap = "round";
+        for (const [aIdx, bIdx] of COCO_SKELETON_EDGES) {
+          const kpA = dancer.keypoints[aIdx];
+          const kpB = dancer.keypoints[bIdx];
+          const a = kpA?.[2] >= 0.3 ? kpA : estimate?.[aIdx];
+          const b = kpB?.[2] >= 0.3 ? kpB : estimate?.[bIdx];
+          if (!a || !b) continue;
+          ctx.setLineDash(a === kpA && b === kpB ? [] : [4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(map.x(a[0]), map.y(a[1]));
+          ctx.lineTo(map.x(b[0]), map.y(b[1]));
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        ctx.fillStyle = lineColor;
+        for (const kp of dancer.keypoints) {
+          if (kp[2] < 0.3) continue;
+          ctx.beginPath();
+          ctx.arc(map.x(kp[0]), map.y(kp[1]), isFocused ? 3 : 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
 

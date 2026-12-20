@@ -7,6 +7,7 @@ import {
   readSongIdFromUrl,
   songPath,
   fetchManifest,
+  resolvePracticeVideos,
   fetchSong,
   isCompactSong,
   type SongManifestEntry,
@@ -40,7 +41,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
   const [doc, setDoc] = useState<FormationDocument>(() => createDemoFormationDocument());
   const [origin, setOrigin] = useState<DocumentOrigin>("demo");
   const [songs, setSongs] = useState<SongManifestEntry[]>([]);
-  const [songId, setSongId] = useState<string | null>(null);
+  const [song, setSong] = useState<SongManifestEntry | null>(null);
   const [pendingSongId, setPendingSongId] = useState<string | null>(null);
   const [videoSource, setVideoSource] = useState<VideoSource>({ kind: "none" });
   const [loading, setLoading] = useState(true);
@@ -65,18 +66,20 @@ export function useFormationSource(callbacks: SourceCallbacks) {
       setPendingSongId(entry.id);
       setLoadError(null);
       try {
-        const loaded = debounceOcclusion(await fetchSong(entry));
+        const [documentData, resolved] = await Promise.all([fetchSong(entry), resolvePracticeVideos(entry)]);
+        const loaded = debounceOcclusion(documentData);
         if (token !== loadTokenRef.current) return;
         releaseBlob();
         setDoc(loaded);
         setOrigin("song");
-        setSongId(entry.id);
+        setSong(resolved);
         const path = songPath(entry.id);
         if (window.location.pathname !== path || window.location.hash || window.location.search) {
           window.history[replace ? "replaceState" : "pushState"](null, "", path);
         }
         document.title = `${entry.title} / ${entry.artist} | Formation Studio`;
-        setVideoSource({ kind: "youtube", id: entry.youtubeId });
+        const url = resolved.videos?.[0]?.localUrl;
+        setVideoSource(url ? { kind: "file", url } : { kind: "youtube", id: entry.youtubeId });
         callbacksRef.current.onDocumentReplaced("song");
       } catch (err) {
         if (token === loadTokenRef.current) {
@@ -159,7 +162,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
       setLoading(false);
       setDoc(debounceOcclusion(next));
       setOrigin("local");
-      setSongId(null);
+      setSong(null);
       setLoadError(null);
       callbacksRef.current.onDocumentReplaced("json");
     } catch {
@@ -174,7 +177,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
     setVideoSource({ kind: "none" });
     setDoc(createDemoFormationDocument());
     setOrigin("demo");
-    setSongId(null);
+    setSong(null);
     setLoading(false);
     setLoadError(null);
     callbacksRef.current.onDocumentReplaced("demo");
@@ -195,7 +198,6 @@ export function useFormationSource(callbacks: SourceCallbacks) {
     setDoc((prev) => applyTrackAssignment(prev, trackId, memberId));
   }, []);
 
-  const song = useMemo(() => songs.find((s) => s.id === songId) ?? null, [songId, songs]);
   const pendingSong = useMemo(() => songs.find((s) => s.id === pendingSongId) ?? null, [pendingSongId, songs]);
 
   return {

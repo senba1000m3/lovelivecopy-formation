@@ -18,6 +18,7 @@ export interface VideoMetadata {
   duration_sec: number;
   frame_count: number;
   sample_stride: number;
+  closeups?: [number, number][];
 }
 
 export interface HomographyCalibration {
@@ -94,6 +95,7 @@ export interface DancerObservation {
   z?: number;
   is_airborne?: boolean;
   occluded?: boolean;
+  outOfShot?: boolean;
   visible?: boolean;
   partial?: boolean;
   anchor?: AnchorKind;

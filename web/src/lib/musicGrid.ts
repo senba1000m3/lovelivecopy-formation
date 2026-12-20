@@ -276,51 +276,26 @@ export function getMusicGridState(
   };
 }
 
-export function getEightCountRange(
+export const LOOP_COUNTS = [8, 16, 24, 32] as const;
+export type LoopCount = (typeof LOOP_COUNTS)[number];
+
+export function getCountLoopRange(
   audio: AudioGrid,
   t: number,
   duration: number,
+  count: LoopCount = 8,
+  deltaBars = 0,
 ): LoopRange {
   const bars = getEightCountBars(audio, duration);
-  const barIdx = findBarIndexAtTime(bars, t);
+  const barIdx = Math.max(0, Math.min(bars.length - 1, findBarIndexAtTime(bars, t) + deltaBars));
   const bar = bars[barIdx];
   if (!bar) {
     return { start: 0, end: Math.max(0.1, duration) };
   }
+  const last = bars[Math.min(bars.length - 1, barIdx + count / 8 - 1)];
   return {
     start: bar.start,
-    end: Math.min(Math.max(0.1, duration), Math.max(bar.start + 0.1, bar.end)),
-  };
-}
-
-export function shiftEightCountRange(
-  audio: AudioGrid,
-  currentRange: LoopRange,
-  deltaBars: number,
-  duration: number,
-): LoopRange {
-  const bars = getEightCountBars(audio, duration);
-  if (bars.length === 0) return currentRange;
-
-  const midT = (currentRange.start + currentRange.end) * 0.5;
-  let closestIdx = 0;
-  let closestDist = Infinity;
-  for (let i = 0; i < bars.length; i++) {
-    const dist = Math.abs(bars[i].start - currentRange.start);
-    if (dist < closestDist) {
-      closestDist = dist;
-      closestIdx = i;
-    }
-  }
-  if (closestDist > 0.5) {
-    closestIdx = findBarIndexAtTime(bars, midT);
-  }
-
-  const nextIdx = Math.max(0, Math.min(bars.length - 1, closestIdx + deltaBars));
-  const bar = bars[nextIdx];
-  return {
-    start: bar.start,
-    end: Math.min(Math.max(0.1, duration), Math.max(bar.start + 0.1, bar.end)),
+    end: Math.min(Math.max(0.1, duration), Math.max(bar.start + 0.1, last.end)),
   };
 }
 

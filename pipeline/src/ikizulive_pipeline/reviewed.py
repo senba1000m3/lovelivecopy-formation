@@ -97,8 +97,6 @@ def identity_report(doc, raw, manual):
             checked += 1
             if observed.get(mid, {}).get("track_id") != rid:
                 flag("manual_mismatch", [mid], t, t)
-        # The detector can keep one ID as two dancers pass through each
-        # other. Report the handoff even if only one was visible at a time.
         for mid, det in observed.items():
             rid = det["track_id"]
             if rid in owners:

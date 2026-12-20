@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { FormationDocument, Member } from "@shared/schema/formation.ts";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import type { Member } from "@shared/schema/formation.ts";
 import { buildCropPath, followTransform, viewRect } from "../lib/cropPath";
 import { estimateMotion } from "../lib/estimateMotion";
 import { interpolateDancersAtTime } from "../lib/formationLookup";
 import { labelAt } from "../lib/memberLabels";
-import { baseUrl, expandCompactSong, isCompactSong } from "../lib/songLoader";
+import { useTrackingFile } from "../hooks/useTrackingFile";
 import { computeContainRect, drawOverlay, pickTrack } from "../lib/videoOverlay";
 
 export interface TrackingOptions {
@@ -15,6 +15,8 @@ export interface TrackingOptions {
   motionEnabled?: boolean;
   follow: boolean;
   skeletonScale?: number;
+  silhouetteMode?: boolean;
+  backShade?: boolean;
   onSelectTrack: (id: number | null) => void;
 }
 
@@ -28,17 +30,8 @@ interface Props {
 
 export function ReferenceOverlay({ file, media, time, mirror, options }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [doc, setDoc] = useState<FormationDocument | null>(null);
-  const [failed, setFailed] = useState(false);
+  const { doc, failed } = useTrackingFile(file);
   const { focusMemberId, follow, showOverlay, motionEnabled = false } = options;
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch(baseUrl(file), { signal: controller.signal }).then(res => res.json()).then(data => {
-      if (!isCompactSong(data)) throw new Error("Invalid tracking file");
-      setDoc(expandCompactSong(data));
-    }).catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [file]);
 
   const path = useMemo(() => doc && follow && focusMemberId
     ? buildCropPath(doc, focusMemberId) : null, [doc, follow, focusMemberId]);

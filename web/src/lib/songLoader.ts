@@ -10,8 +10,13 @@ import type {
 export interface SongVideoSource {
   id: string;
   label: string;
-  youtubeId: string;
+  youtubeId?: string;
+  bilibiliId?: string;
+  localUrl?: string;
+  flipped?: boolean;
   offsetSec?: number;
+  driftPerSec?: number;
+  syncCuts?: { at: number; offsetSec: number }[];
   clipStartSec?: number;
   clipEndSec?: number;
   trackingFile?: string;
@@ -20,7 +25,11 @@ export interface SongVideoSource {
 export function videoClipTime(source: SongVideoSource, time: number, offset = source.offsetSec ?? 0) {
   const start = source.clipStartSec ?? 0;
   const end = source.clipEndSec ?? Infinity;
-  const target = time + offset;
+  for (const cut of source.syncCuts ?? []) {
+    if (time < cut.at) break;
+    offset = cut.offsetSec;
+  }
+  const target = time + offset + time * (source.driftPerSec ?? 0);
   return {
     seconds: Math.max(start, Math.min(target, end)),
     active: target >= start && target < end,
@@ -36,7 +45,11 @@ export interface SongManifestEntry {
   durationSec: number;
   trimStartSec?: number;
   trimEndSec?: number;
+  flipped?: boolean;
   file: string;
+  trackingSourceId?: string;
+  fallbackOffsetSec?: number;
+  preferLocalVideos?: boolean;
   videos?: SongVideoSource[];
 }
 
@@ -231,8 +244,10 @@ export function expandCompactSong(song: CompactSong): FormationDocument {
   const frames: FrameData[] = [];
   for (let i = 0; i < song.frame_count; i++) {
     const dancers: DancerObservation[] = [];
+    const closeup = song.video.closeups?.some(([start, end]) => start <= i && i <= end);
     for (const column of columns) {
       const d = column[i];
+      if (closeup && d?.occluded) d.outOfShot = true;
       if (d) dancers.push(d);
     }
     frames.push({ frame_idx: i, t: round(i / fps, 4), dancers });
@@ -275,6 +290,31 @@ export async function fetchManifest(): Promise<SongManifestEntry[]> {
   const res = await fetch(baseUrl("songs/index.json"));
   if (!res.ok) throw new Error(`manifest ${res.status}`);
   return (await res.json()) as SongManifestEntry[];
+}
+
+export async function resolvePracticeVideos(song: SongManifestEntry): Promise<SongManifestEntry> {
+  if (!song.preferLocalVideos || !song.videos) return song;
+  const videos = await Promise.all(song.videos.map(async video => {
+    const localUrl = baseUrl(`videos/${encodeURIComponent(video.id)}.mp4`);
+    try {
+      const res = await fetch(localUrl, { method: "HEAD", signal: AbortSignal.timeout(3000) });
+      if (res.ok && res.headers.get("Content-Type")?.startsWith("video/mp4")) {
+        return { ...video, localUrl };
+      }
+    } catch {
+      return video;
+    }
+    return video;
+  }));
+  const tracked = videos.find(v => v.id === song.trackingSourceId);
+  if (tracked?.localUrl) {
+    return { ...song, trackingSourceId: undefined, videos: [tracked, ...videos.filter(v => v !== tracked)] };
+  }
+  if (tracked && !videos.some(v => v.youtubeId === song.youtubeId)) {
+    const live = { id: song.youtubeId, youtubeId: song.youtubeId, label: "ライブ（大阪 Day 1・同期）", offsetSec: song.fallbackOffsetSec };
+    return { ...song, videos: [live, ...videos.map(v => v === tracked ? { ...v, trackingFile: undefined } : v)] };
+  }
+  return { ...song, videos };
 }
 
 export function trimPractice(doc: FormationDocument, end = doc.video.duration_sec, start = 0): FormationDocument {

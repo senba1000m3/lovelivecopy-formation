@@ -102,8 +102,6 @@ def discover_partial_anchors_in_interval(
 
 
 def ambiguous_rows(cost, matches, overlaps):
-    # A near tie between two complete assignments during overlap is weak
-    # evidence. Keep the previous velocities until the dancers separate.
     uncertain = set()
     for i, (a, x) in enumerate(matches):
         for b, y in matches[i + 1:]:

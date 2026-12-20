@@ -87,28 +87,27 @@ def enforce_speed(doc: dict, proj: Projector, fps: float) -> dict:
 
 
 def final_speed_clamp(doc: dict, fps: float) -> int:
+    """Average two speed-limited paths so corrections don't lag behind the dancer."""
     max_step = FINAL_SPEED_MARGIN * MAX_SPEED_MPS / fps
     moved = 0
     for member in sorted({d["member_id"] for f in doc["frames"] for d in f["dancers"]}):
         track = member_track(doc, member)
-        for _ in range(CLAMP_ROUNDS):
-            step_moves = 0
-            for order in (range(len(track)), range(len(track) - 1, -1, -1)):
-                prev = None
-                for i in order:
-                    d = track[i]
-                    if d is None or d.get("visible") is False:
-                        prev = None
-                        continue
-                    cur = np.array([d["x"], d["y"]], float)
-                    if prev is not None:
-                        new = clamp_step(prev, cur, max_step)
-                        if not np.allclose(new, cur, atol=1e-6):
-                            d["x"], d["y"] = round(float(new[0]), 4), round(float(new[1]), 4)
-                            cur = new
-                            step_moves += 1
-                    prev = cur
-            moved += step_moves
-            if step_moves == 0:
-                break
+        positions = np.array([[d["x"], d["y"]] if d and d.get("visible", True)
+                              else [np.nan, np.nan] for d in track], dtype=float)
+        paths = []
+        for direction in (1, -1):
+            path = positions.copy()
+            prev = None
+            for point in path[::direction]:
+                if not np.isfinite(point[0]):
+                    prev = None
+                    continue
+                if prev is not None:
+                    point[:] = clamp_step(prev, point, max_step)
+                prev = point
+            paths.append(path)
+        fitted = (paths[0] + paths[1]) / 2
+        for j in np.flatnonzero(np.any(np.abs(fitted - positions) > 1e-6, axis=1)):
+            track[j]["x"], track[j]["y"] = (round(float(x), 4) for x in fitted[j])
+            moved += 1
     return moved

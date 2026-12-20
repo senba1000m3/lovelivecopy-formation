@@ -8,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 SONGS = ROOT / "web/public/songs"
 VIDEO = "GqePp8gJB_M"
 
-# Inclusive frame numbers at 15 fps. IDs change at crossings and camera cuts.
 SPANS = {
     "chika": [(82,99,54),(150,582,101),(584,692,136),(727,765,252),(780,808,298),(809,1308,252),(1322,1430,379)],
     "riko": [(63,99,39),(150,692,97),(767,963,287),(964,1308,326),(1322,1430,377)],
@@ -21,7 +20,6 @@ SPANS = {
     "ruby": [(93,99,59),(153,453,106),(459,463,133),(469,475,136),(478,580,149),(584,590,206),(596,1308,207),(1322,1430,381)],
 }
 
-# Centre x, top and bottom in the 1920x1080 frame. No pose is inferred from these boxes.
 LANDMARKS = {
     "riko": [(699, 450, 460, 710), (745, 452, 465, 710), (762, 455, 475, 715)],
     "chika": [(700, 960, 475, 730), (718, 960, 475, 730), (768, 960, 475, 720)],
@@ -44,7 +42,6 @@ def main():
                     if d["track_id"] == raw_id:
                         track[i] = {k: d[k] for k in ("bbox", "keypoints", "foot_uv")}
 
-        # Close-ups have no full body. Mark the visible subject without inventing joints.
         def portrait(first, last, x, y, end_y):
             for i in range(first, last + 1):
                 top = y + (end_y - y) * (i - first) / (last - first)
@@ -64,8 +61,6 @@ def main():
             track[i] = dict(bbox=[x-60, top, x+60, bottom], foot_uv=[x, bottom],
                             keypoints=[[0,0,0]]*17)
 
-        # Bridge gaps only within the continuous wide shot. The back row holds
-        # position behind the other members during the three-column formation.
         for a, b in zip(sorted(track), sorted(track)[1:]):
             if not (150 <= a < b <= 1308 and 1 < b-a <= 46):
                 continue

@@ -30,13 +30,21 @@ def planted_floor_line(frames: np.ndarray, low_v: np.ndarray) -> np.ndarray:
         lo = np.searchsorted(frames, frames[i] - CONTACT_WINDOW_FRAMES, side="left")
         hi = np.searchsorted(frames, frames[i] + CONTACT_WINDOW_FRAMES, side="right")
         window = low_v[lo:hi]
-        ceiling = float(np.quantile(window[np.isfinite(window)], CONTACT_QUANTILE))
+        support = window[np.isfinite(window)]
+        if len(support) < 3:
+            continue
+        ceiling = float(np.quantile(support, CONTACT_QUANTILE))
         if low_v[i] >= ceiling - CONTACT_TOLERANCE_PX:
             contacts.append(int(i))
     if len(contacts) < 2:
         return np.full(len(frames), np.nan)
     idx = np.array(contacts)
-    return np.interp(frames.astype(np.float64), frames[idx].astype(np.float64), low_v[idx])
+    line = np.interp(frames.astype(np.float64), frames[idx].astype(np.float64), low_v[idx])
+    left = np.searchsorted(frames[idx], frames, side="right") - 1
+    right = np.searchsorted(frames[idx], frames, side="left")
+    supported = (left >= 0) & (right < len(idx))
+    span = frames[idx[right.clip(max=len(idx)-1)]] - frames[idx[left.clip(min=0)]]
+    return np.where(supported & (span <= 2 * CONTACT_WINDOW_FRAMES), line, np.nan)
 
 
 def recover_floor_and_lift(cache: list[dict], matrix: np.ndarray) -> dict[str, int]:
@@ -59,6 +67,8 @@ def recover_floor_and_lift(cache: list[dict], matrix: np.ndarray) -> dict[str, i
                 continue
             fdata = cache[f]
             g = fdata["guarded"][di]
+            if lift_px > 0.45 * g.exp_h:
+                continue
             fdata["lift_px"][di] = float(lift_px)
             uv = np.array([[g.foot_u, g.foot_v + lift_px]], dtype=np.float64)
             fdata["xy"][di] = project_uv_batch(uv, matrix)[0]

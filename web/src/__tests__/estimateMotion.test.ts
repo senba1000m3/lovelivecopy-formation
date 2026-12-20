@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DancerObservation, Keypoint } from "@shared/schema/formation.ts";
 import { createDemoFormationDocument } from "../lib/demoFormation";
 import { estimateMotion } from "../lib/estimateMotion";
+import { debounceOcclusion } from "../lib/formationLookup";
 
 function dancer(id: number, x: number, arm: number, occluded = false): DancerObservation {
   return {
@@ -25,6 +26,24 @@ function gap(end: number, peers: DancerObservation[] = []) {
 }
 
 describe("motion estimates", () => {
+  it("keeps a single missing frame eligible for estimation except out of shot", () => {
+    const { doc, middle } = gap(0.1);
+    expect(debounceOcclusion(doc).frames[1].dancers[0].occluded).toBe(true);
+    middle[0].outOfShot = true;
+    expect(estimateMotion(doc, middle, 0.05).size).toBe(0);
+  });
+
+  it("bridges a missing wrist relative to the current elbow, leaving measured joints alone", () => {
+    const { doc, middle } = gap(0.2);
+    for (const frame of doc.frames) {
+      frame.dancers[0] = dancer(1, 200 + 5 * frame.frame_idx, 10 + 4 * frame.frame_idx);
+    }
+    middle[0].keypoints[9] = [0, 0, 0];
+    const estimate = estimateMotion(doc, middle, 0.1).get(1);
+    expect(estimate?.[9]).toEqual([219, 155]);
+    expect(estimate?.[7]).toBeNull();
+    expect(middle[0].keypoints[9][2]).toBe(0);
+  });
   it("bridges a short occlusion relative to the moving dancer without changing observations", () => {
     const { doc, middle } = gap(0.4);
     const pose = estimateMotion(doc, middle, 0.2).get(1);

@@ -38,7 +38,6 @@ export function placeLabels(
     const idealY = clamp(label.y + (above ? -h - 5 : 5), top, bottom);
     let best = { x: idealX, y: idealY, w, h };
     let score = Infinity;
-    // For each row the nearest free slot starts at the anchor or beside a blocker.
     for (let row = 0; row <= used.length + 1 && row * 20 < score; row++) {
       for (const sign of row ? [above ? -1 : 1, above ? 1 : -1] : [0]) {
         const y = clamp(idealY + sign * row * 20, top, bottom);

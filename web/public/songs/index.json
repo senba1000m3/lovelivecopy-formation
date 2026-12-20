@@ -155,6 +155,35 @@
     ]
   },
   {
+    "id": "cYus4NQJAhY",
+    "youtubeId": "cYus4NQJAhY",
+    "title": "「君のこころは輝いてるかい？」フル",
+    "artist": "Aqours",
+    "durationSec": 278.94,
+    "trimStartSec": 2.13,
+    "trimEndSec": 281.07,
+    "file": "songs/cYus4NQJAhY.json",
+    "videos": [
+      {
+        "id": "cYus4NQJAhY",
+        "label": "定点（Planet♡nine）",
+        "youtubeId": "cYus4NQJAhY"
+      },
+      {
+        "id": "fhCIbkySqKI",
+        "label": "公式MV（フル）",
+        "youtubeId": "fhCIbkySqKI",
+        "offsetSec": 77.671
+      },
+      {
+        "id": "Lj-6nQZM7Cg",
+        "label": "スクスタMV（4K）",
+        "youtubeId": "Lj-6nQZM7Cg",
+        "offsetSec": 1.347
+      }
+    ]
+  },
+  {
     "id": "SCJpVnb1T88",
     "youtubeId": "SCJpVnb1T88",
     "title": "「僕らのLIVE 君とのLIFE」TVサイズ",
@@ -190,18 +219,176 @@
     ]
   },
   {
-    "id": "cYus4NQJAhY",
-    "youtubeId": "cYus4NQJAhY",
-    "title": "「君のこころは輝いてるかい？」フル",
-    "artist": "Aqours",
-    "durationSec": 278.94,
-    "trimStartSec": 2.13,
-    "trimEndSec": 281.07,
-    "file": "songs/cYus4NQJAhY.json",
+    "id": "BV1FATX6qESU",
+    "youtubeId": "rU6rswE_bec",
+    "trackingSourceId": "BV1FATX6qESU",
+    "fallbackOffsetSec": -0.353,
+    "title": "「ドリーム☆シューター」フル",
+    "artist": "虹ヶ咲学園スクールアイドル同好会",
+    "durationSec": 226.93,
+    "trimStartSec": 1.15,
+    "trimEndSec": 228.08,
+    "file": "songs/BV1FATX6qESU.json",
     "videos": [
-      { "id": "cYus4NQJAhY", "label": "定点（Planet♡nine）", "youtubeId": "cYus4NQJAhY" },
-      { "id": "fhCIbkySqKI", "label": "公式MV（フル）", "youtubeId": "fhCIbkySqKI", "offsetSec": 77.671 },
-      { "id": "Lj-6nQZM7Cg", "label": "スクスタMV（4K）", "youtubeId": "Lj-6nQZM7Cg", "offsetSec": 1.347 }
-    ]
+      {
+        "id": "BV1FATX6qESU",
+        "label": "定点（小妍・エマソロ）",
+        "bilibiliId": "BV1FATX6qESU",
+        "trackingFile": "songs/BV1FATX6qESU.json"
+      },
+      {
+        "id": "BV1kBEp6nETE",
+        "label": "8th Live 大阪 Day1",
+        "bilibiliId": "BV1kBEp6nETE",
+        "offsetSec": -1.502
+      }
+    ],
+    "preferLocalVideos": true
+  },
+  {
+    "id": "wgsIbUoWqQM",
+    "youtubeId": "wgsIbUoWqQM",
+    "title": "「TOKIMEKI Runners」フル",
+    "artist": "虹ヶ咲学園スクールアイドル同好会",
+    "durationSec": 267.94,
+    "trimStartSec": 2.06,
+    "trimEndSec": 270.0,
+    "file": "songs/wgsIbUoWqQM.json",
+    "videos": [
+      {
+        "id": "wgsIbUoWqQM",
+        "label": "定点（1stソロ衣装・フル）",
+        "youtubeId": "wgsIbUoWqQM",
+        "trackingFile": "songs/wgsIbUoWqQM.json"
+      },
+      {
+        "id": "gq6PHezpXdQ",
+        "label": "Nijikoi 定点（フル）",
+        "youtubeId": "gq6PHezpXdQ",
+        "offsetSec": 1.104,
+        "trackingFile": "songs/gq6PHezpXdQ.json"
+      },
+      {
+        "id": "ReSNKWhQPws",
+        "label": "Countdown LoveLive!（フル）",
+        "youtubeId": "ReSNKWhQPws",
+        "offsetSec": -1.184
+      },
+      {
+        "id": "tucagwFEVsk",
+        "label": "ライブ（フル）",
+        "youtubeId": "tucagwFEVsk",
+        "offsetSec": 11.61
+      },
+      {
+        "id": "OoudbdgHzUs",
+        "label": "MV（フル）",
+        "youtubeId": "OoudbdgHzUs",
+        "offsetSec": -1.904
+      }
+    ],
+    "preferLocalVideos": true
+  },
+  {
+    "id": "3EtwPz1_MGo",
+    "youtubeId": "3EtwPz1_MGo",
+    "title": "「TOKIMEKI Runners」TVサイズ",
+    "artist": "虹ヶ咲学園スクールアイドル同好会",
+    "durationSec": 92.25,
+    "trimStartSec": 1.76,
+    "trimEndSec": 94.01,
+    "file": "songs/3EtwPz1_MGo.json",
+    "videos": [
+      {
+        "id": "3EtwPz1_MGo",
+        "label": "定点（1stソロ衣装・TVサイズ）",
+        "youtubeId": "3EtwPz1_MGo",
+        "trackingFile": "songs/3EtwPz1_MGo.json"
+      },
+      {
+        "id": "3tk_MjFzG7Y",
+        "label": "アニメ2期8話",
+        "youtubeId": "3tk_MjFzG7Y",
+        "offsetSec": 19.54,
+        "syncCuts": [
+          {
+            "at": 85.55,
+            "offsetSec": 19.451
+          }
+        ]
+      },
+      {
+        "id": "_XG9eHu57wE",
+        "label": "公式CGアニメPV",
+        "youtubeId": "_XG9eHu57wE",
+        "offsetSec": 8.023,
+        "clipEndSec": 100.3,
+        "driftPerSec": 0.00096,
+        "syncCuts": [
+          {
+            "at": 85.55,
+            "offsetSec": 7.934
+          }
+        ]
+      },
+      {
+        "id": "ab_1Nqrxz74",
+        "label": "公式スクスタMV",
+        "youtubeId": "ab_1Nqrxz74",
+        "offsetSec": 0.453,
+        "clipEndSec": 94.5,
+        "syncCuts": [
+          {
+            "at": 85.55,
+            "offsetSec": 0.364
+          }
+        ]
+      },
+      {
+        "id": "eczHnQ2rIq8",
+        "label": "ライブ（TVサイズ相当の後半）",
+        "youtubeId": "eczHnQ2rIq8",
+        "offsetSec": 154.222,
+        "syncCuts": [
+          {
+            "at": 85.55,
+            "offsetSec": 154.133
+          }
+        ]
+      },
+      {
+        "id": "BV149yAYzEPQ",
+        "label": "μ's・Aqours・虹ヶ咲 合同",
+        "bilibiliId": "BV149yAYzEPQ",
+        "offsetSec": -0.441,
+        "syncCuts": [
+          {
+            "at": 85.55,
+            "offsetSec": -0.53
+          }
+        ]
+      },
+      {
+        "id": "BV1Hz1xzrEq6",
+        "label": "15th Fes ライブ（抜粋）",
+        "bilibiliId": "BV1Hz1xzrEq6",
+        "offsetSec": -1.78,
+        "syncCuts": [
+          {
+            "at": 80.65,
+            "offsetSec": 88.887
+          },
+          {
+            "at": 84.9,
+            "offsetSec": 99.554
+          },
+          {
+            "at": 85.55,
+            "offsetSec": 99.464
+          }
+        ]
+      }
+    ],
+    "preferLocalVideos": true
   }
 ]

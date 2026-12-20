@@ -13,7 +13,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { AudioGrid, MusicSegment } from "@shared/schema/formation.ts";
-import { getMusicGridState, getSegmentStyle, type LoopRange } from "../lib/musicGrid";
+import { getMusicGridState, getSegmentStyle, LOOP_COUNTS, type LoopCount, type LoopRange } from "../lib/musicGrid";
 import { MusicTimeline, type LoopMode } from "./MusicTimeline";
 
 interface TransportBarProps {
@@ -28,6 +28,8 @@ interface TransportBarProps {
   mirror: boolean;
   metronomeEnabled: boolean;
   loopMode: LoopMode;
+  loopCount: LoopCount;
+  onChangeLoopCount: (count: LoopCount) => void;
   loopRange: LoopRange | null;
   onTogglePlay: () => void;
   onSeek: (t: number) => void;
@@ -65,6 +67,8 @@ export function TransportBar({
   mirror,
   metronomeEnabled,
   loopMode,
+  loopCount,
+  onChangeLoopCount,
   loopRange,
   onTogglePlay,
   onSeek,
@@ -145,30 +149,44 @@ export function TransportBar({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Loop one bar" className="flex items-center rounded-md border border-edge">
+        <div role="group" aria-label="カウントループ" className="flex items-center rounded-md border border-edge">
           <button
             type="button"
             onClick={() => onNudgeBar(-1)}
-            aria-label="Previous 8-count bar"
-            title="Previous 8-count bar"
+            aria-label="8拍戻る"
+            title="8拍戻る"
             className="btn btn-quiet px-1.5"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
-          <button
-            type="button"
-            onClick={onToggleLoopBar}
-            aria-pressed={loopMode === "bar"}
-            className="btn btn-quiet px-2"
-          >
-            <Repeat1 className="h-4 w-4" aria-hidden="true" />
-            Loop 8
-          </button>
+          <div className={`flex self-stretch rounded-md border text-xs ${loopMode === "bar"
+            ? "border-accent bg-accent-soft text-fg inset-ring inset-ring-accent"
+            : "border-edge text-soft hover:bg-raised hover:text-fg"}`}>
+            <button
+              type="button"
+              onClick={onToggleLoopBar}
+              aria-pressed={loopMode === "bar"}
+              className="flex items-center gap-1 rounded-l-md pl-2 pr-1 font-medium"
+            >
+              <Repeat1 className="h-4 w-4" aria-hidden="true" />
+              ループ
+            </button>
+            <select
+              aria-label="ループの拍数"
+              value={loopCount}
+              onChange={(e) => onChangeLoopCount(Number(e.target.value) as LoopCount)}
+              onPointerDown={(e) => { e.currentTarget.dataset.pointer = "true"; }}
+              onBlur={(e) => { delete e.currentTarget.dataset.pointer; }}
+              className="rounded-r-md border-0 bg-transparent px-1 tabular-nums data-[pointer=true]:outline-none"
+            >
+              {LOOP_COUNTS.map(count => <option className="bg-surface text-fg" key={count} value={count}>{count}</option>)}
+            </select>
+          </div>
           <button
             type="button"
             onClick={() => onNudgeBar(1)}
-            aria-label="Next 8-count bar"
-            title="Next 8-count bar"
+            aria-label="8拍進む"
+            title="8拍進む"
             className="btn btn-quiet px-1.5"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />

@@ -121,10 +121,11 @@ export function debounceOcclusion(
       const z = d.z ?? 0;
       const grounded = !airborne[i] && z > AIRBORNE_Z;
       const lifted = airborne[i] && z <= AIRBORNE_Z;
-      if (Boolean(d.occluded) !== occluded[i] || grounded || lifted) {
+      const hidden = d.keypoints.length === 17 ? Boolean(d.occluded) : occluded[i];
+      if (Boolean(d.occluded) !== hidden || grounded || lifted) {
         frames[frame].dancers[dancer] = {
           ...d,
-          occluded: occluded[i],
+          occluded: hidden,
           ...(grounded ? { z: 0, is_airborne: false } : {}),
           ...(lifted ? { z: AIRBORNE_Z + 0.01, is_airborne: true } : {}),
         };
@@ -203,6 +204,7 @@ export function interpolateDancersAtTime(
       z,
       is_airborne: z > 0.04,
       occluded: alpha < 0.5 ? Boolean(a.occluded) : Boolean(b.occluded),
+      outOfShot: alpha < 0.5 ? a.outOfShot : b.outOfShot,
       visible:
         a.visible !== undefined || b.visible !== undefined
           ? (a.visible ?? b.visible)

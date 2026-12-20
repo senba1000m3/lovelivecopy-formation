@@ -15,7 +15,10 @@ from shared.schema.formation import HomographyCalibration
 
 
 def load_homography(homography_path: Path) -> tuple[HomographyCalibration, np.ndarray]:
-    data = json.loads(homography_path.read_text())
+    return calibration_from_points(json.loads(homography_path.read_text()))
+
+
+def calibration_from_points(data: dict) -> tuple[HomographyCalibration, np.ndarray]:
     src = np.array(data["image_points"], dtype=np.float32)
     dst = np.array(data["stage_points"], dtype=np.float32)
     matrix = cv2.getPerspectiveTransform(src, dst)

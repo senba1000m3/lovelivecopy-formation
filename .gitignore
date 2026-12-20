@@ -22,5 +22,6 @@ pipeline/checkpoints/
 *.tsbuildinfo
 web/public/sample/
 web/public/mediapipe/
+web/public/videos/
 anti-slop/
 /songs/

@@ -19,13 +19,21 @@ def main():
     paths = VideoPaths(args.video_id)
     if not paths.review.exists():
         parser.error("No reviewed track intervals for this video")
-    meta = json.loads((paths.meta if paths.meta.exists() else paths.file("meta.json")).read_text(encoding="utf8"))
+    metadata = next((p for p in (paths.meta, paths.file("meta.json")) if p.exists()), None)
+    if metadata:
+        meta = json.loads(metadata.read_text(encoding="utf8"))
+    else:
+        songs = json.loads((REPO_ROOT / "web/public/songs/index.json").read_text(encoding="utf8"))
+        meta = next(s for s in songs if s["id"] == paths.video_id)
     report = build_formation(paths, meta["title"], False, paths.file("roster.json"), export_2d=True)
     paths.build_report.write_text(json.dumps(report, indent=2, default=str))
     if report["invariant_failures"]:
         raise ValueError(report["invariant_failures"])
     source = paths.formation_raw.read_bytes()
     compact = build_compact(json.loads(source))
+    review = json.loads(paths.review.read_text())
+    if review.get("closeups"):
+        compact["video"]["closeups"] = review["closeups"]
     target = REPO_ROOT / "web" / "public" / "songs" / f"{paths.video_id}.json"
     target.write_text(json.dumps(compact, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
     paths.formation.write_bytes(source)

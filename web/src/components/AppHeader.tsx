@@ -41,6 +41,12 @@ function CopySongLink({ id }: { id: string }) {
   );
 }
 
+function splitSongTitle(title: string): { songName: string; version: string } {
+  const match = /^「(.+)」(.*)$/.exec(title);
+  if (!match) return { songName: title, version: "フル" };
+  return { songName: match[1], version: match[2].trim() || "フル" };
+}
+
 export function AppHeader({
   title,
   subtitle,
@@ -56,9 +62,15 @@ export function AppHeader({
   const [group, setGroup] = useState("");
   const groups = [...new Set(songs.map(song => song.artist).filter(Boolean))];
   const choices = group ? songs.filter(song => song.artist === group) : songs;
-  const selected = choices.some(song => song.id === songId) ? songId : "";
+  const activeSong = songs.find(song => song.id === songId) ?? null;
+  const activeParts = activeSong ? splitSongTitle(activeSong.title) : null;
+  const songNames = [...new Set(choices.map(song => splitSongTitle(song.title).songName))];
+  const selectedSongName = activeParts && songNames.includes(activeParts.songName) ? activeParts.songName : "";
+  const versionChoices = selectedSongName
+    ? choices.filter(song => splitSongTitle(song.title).songName === selectedSongName)
+    : [];
+  const selected = versionChoices.some(song => song.id === songId) ? songId : "";
 
-  // Keep browser navigation and shared links in sync with an active filter.
   useEffect(() => {
     const active = songs.find(song => song.id === songId);
     if (active) setGroup(previous => previous ? active.artist : "");
@@ -113,14 +125,29 @@ export function AppHeader({
             ))}
           </select>
           <select
-            value={selected ?? ""}
-            onChange={e => onSelectSong(e.target.value)}
+            value={selectedSongName}
+            onChange={e => {
+              const first = choices.find(song => splitSongTitle(song.title).songName === e.target.value);
+              if (first) onSelectSong(first.id);
+            }}
             aria-label="楽曲"
             className="btn btn-secondary min-w-0 flex-1 bg-ink px-2 text-left lg:w-auto lg:max-w-xs lg:flex-none"
           >
-            {!selected && <option value="" disabled>楽曲を選択</option>}
-            {choices.map(song => (
-              <option key={song.id} value={song.id}>{song.title}</option>
+            {!selectedSongName && <option value="" disabled>楽曲を選択</option>}
+            {songNames.map(name => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+          <select
+            value={selected ?? ""}
+            onChange={e => onSelectSong(e.target.value)}
+            aria-label="バージョン"
+            title="サイズ・バージョンを選択"
+            className="btn btn-secondary min-w-0 max-w-[34%] bg-ink px-2 text-left lg:max-w-40"
+          >
+            {versionChoices.length === 0 && <option value="" disabled>バージョン</option>}
+            {versionChoices.map(song => (
+              <option key={song.id} value={song.id}>{splitSongTitle(song.title).version}</option>
             ))}
           </select>
         </div>

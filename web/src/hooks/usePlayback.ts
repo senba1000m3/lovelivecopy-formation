@@ -4,8 +4,8 @@ import type { LoopMode } from "../components/MusicTimeline";
 import { MetronomeEngine } from "../lib/metronome";
 import {
   getCurrentSegment,
-  getEightCountRange,
-  shiftEightCountRange,
+  getCountLoopRange,
+  type LoopCount,
   type LoopRange,
 } from "../lib/musicGrid";
 import type { VideoClock, VideoClockHandlers } from "../lib/videoClock";
@@ -48,6 +48,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
   const [volume, setVolume] = useState(readInitialVolume);
   const [muted, setMuted] = useState(readInitialMuted);
   const [loopMode, setLoopMode] = useState<LoopMode>("none");
+  const [loopCount, setLoopCount] = useState<LoopCount>(8);
   const [loopRange, setLoopRange] = useState<LoopRange | null>(null);
   const [metronomeEnabled, setMetronomeEnabled] = useState(false);
 
@@ -244,8 +245,16 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
       return;
     }
     setLoopMode("bar");
-    setLoopRange(getEightCountRange(audio, currentTime, duration));
-  }, [audio, currentTime, duration, loopMode]);
+    setLoopRange(getCountLoopRange(audio, currentTime, duration, loopCount));
+  }, [audio, currentTime, duration, loopMode, loopCount]);
+
+  const changeLoopCount = (count: LoopCount) => {
+    setLoopCount(count);
+    if (loopMode !== "bar" || !loopRange) return;
+    const next = getCountLoopRange(audio, loopRange.start, duration, count);
+    setLoopRange(next);
+    if (currentTime >= next.end) seek(next.start);
+  };
 
   const toggleLoopSection = useCallback(() => {
     if (loopMode === "section") {
@@ -264,15 +273,12 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
 
   const nudgeBar = useCallback(
     (deltaBars: number) => {
-      const base =
-        loopMode === "bar" && loopRange
-          ? loopRange
-          : getEightCountRange(audio, currentTime, duration);
-      const nextRange = shiftEightCountRange(audio, base, deltaBars, duration);
+      const base = loopMode === "bar" && loopRange ? loopRange.start : currentTime;
+      const nextRange = getCountLoopRange(audio, base, duration, loopCount, deltaBars);
       if (loopMode === "bar") setLoopRange(nextRange);
       seek(nextRange.start);
     },
-    [audio, currentTime, duration, loopMode, loopRange, seek],
+    [audio, currentTime, duration, loopMode, loopRange, loopCount, seek],
   );
 
   const toggleMetronome = useCallback(() => {
@@ -308,6 +314,8 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     volume,
     muted,
     loopMode,
+    loopCount,
+    changeLoopCount,
     loopRange,
     metronomeEnabled,
     setPlaybackRate,

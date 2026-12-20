@@ -18,10 +18,11 @@ from shared.schema.formation import (
 
 from .appearance import extract_or_load_torso_features, load_prototypes, load_seed_keyframes
 from .audio import build_audio_grid
-from .calibration import load_homography
+from .calibration import calibration_from_points, load_homography
 from .height_guard import fit_perspective_height_model
 from .reviewed import identity_report
 from .occlusion_keypoints import clean_all_keypoints
+from .occlusion_speed import final_speed_clamp
 from .jump_filter import process_jumps_and_smooth
 from .identity import load_manual_keyframes
 from .paths import ROSTER_PATH, VideoPaths
@@ -48,7 +49,7 @@ def _signature(*files: Path) -> str:
 
 def _stitched(paths: VideoPaths, raw: dict, features, prototypes, keyframe_gt, matrix, h_model, fps, frame_times):
     cache = paths.file("stitched.pkl")
-    sig = _signature(paths.raw_tracks, paths.prototypes, paths.homography, paths.features)
+    sig = _signature(paths.raw_tracks, paths.prototypes, paths.features)
     manual = load_manual_keyframes(paths.manual_keyframes)
     review_path = paths.review
     review = json.loads(review_path.read_text()) if review_path.exists() else None
@@ -56,7 +57,7 @@ def _stitched(paths: VideoPaths, raw: dict, features, prototypes, keyframe_gt, m
         raise ValueError("Raw tracks changed. Recheck reviewed ID ranges before applying them.")
     if review and any(not review.get("first_dance_frame", 0) <= f <= review["last_dance_frame"] for f in manual):
         raise ValueError("Manual label outside the reviewed dance interval")
-    sig = (sig, manual, review)
+    sig = (sig, manual, review, matrix.tobytes(), h_model.max_height, "bracketed-floor-v1")
     if cache.exists():
         stored_sig, payload = pickle.loads(cache.read_bytes())
         if stored_sig == sig:
@@ -118,7 +119,9 @@ def build_formation(paths: VideoPaths, title: str, with_pose3d: bool, roster_pat
     raw = json.loads(paths.raw_tracks.read_text())
     raw_frames, vmeta = raw["frames"], raw["video"]
     fps, duration_sec = float(vmeta["fps"]), float(vmeta["duration_sec"])
-    calibration, matrix = load_homography(paths.homography)
+    review = json.loads(paths.review.read_text()) if paths.review.exists() else {}
+    calibration, matrix = (calibration_from_points(review["calibration"]) if "calibration" in review
+                           else load_homography(paths.homography))
     roster = [Member.model_validate(item) for item in json.loads(roster_path.read_text(encoding="utf-8"))]
     h_model = fit_perspective_height_model(raw_frames)
     features = extract_or_load_torso_features(paths.video, raw_frames, paths.features)
@@ -171,6 +174,18 @@ def build_formation(paths: VideoPaths, title: str, with_pose3d: bool, roster_pat
     data = doc.model_dump(mode="json")
     if export_2d:
         report["keypoints_cleaned"] = clean_all_keypoints(data, raw_frames)
+        if review:
+            for start, end in review.get("closeups", []):
+                if not active_range[0] < start <= end < active_range[1]:
+                    raise ValueError("Close-up needs a wide shot on each side")
+                before, after = data["frames"][start - 1], data["frames"][end + 1]
+                for j in range(start, end + 1):
+                    weight = (j - start + 1) / (end - start + 2)
+                    for d, a, b in zip(data["frames"][j]["dancers"], before["dancers"], after["dancers"], strict=True):
+                        for axis in ("x", "y"):
+                            d[axis] = round(a[axis] + weight * (b[axis] - a[axis]), 3)
+                        d.update(z=0.0, is_airborne=False)
+            report["stage_steps_adjusted"] = final_speed_clamp(data, fps)
         doc = FormationDocument.model_validate(data)
     audit = identity_report(data, raw_frames, load_manual_keyframes(paths.manual_keyframes))
     paths.file("identity_review.json").write_text(json.dumps(audit, indent=2))

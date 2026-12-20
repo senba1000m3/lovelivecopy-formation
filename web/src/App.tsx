@@ -1,10 +1,11 @@
 import { ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, Square } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { buildCropPath } from "./lib/cropPath";
 import { AppHeader } from "./components/AppHeader";
 import { FocusChips } from "./components/FocusChips";
 import { MemberFollowPanel } from "./components/MemberFollowPanel";
-import { SidePanel, type PanelTab } from "./components/SidePanel";
+import { SidePanel } from "./components/SidePanel";
+import { SkeletonStage } from "./components/SkeletonStage";
 import { Stage3D } from "./components/Stage3D";
 import { StageRadar } from "./components/StageRadar";
 import { SyncedAltVideo } from "./components/SyncedAltVideo";
@@ -13,7 +14,9 @@ import { TransportBar } from "./components/TransportBar";
 import { VideoStage } from "./components/VideoStage";
 import { useFormationSource } from "./hooks/useFormationSource";
 import { usePlayback } from "./hooks/usePlayback";
-import { isPlayerErrorMessage } from "./lib/videoClock";
+import { useTrackingFile } from "./hooks/useTrackingFile";
+import { type SongVideoSource, videoClipTime } from "./lib/songLoader";
+import { isPlayerErrorMessage, type VideoClock } from "./lib/videoClock";
 import {
   IKIZULIVE_ROSTER,
   collectTrackIds,
@@ -21,6 +24,28 @@ import {
   computeStageYBounds,
   interpolateDancersAtTime,
 } from "./lib/formationLookup";
+
+type ReferenceSkeletonProps = Omit<ComponentProps<typeof SkeletonStage>, "doc" | "dancers" | "followPath"> & {
+  source: SongVideoSource;
+  follow: boolean;
+  liveTime?: number;
+};
+
+function ReferenceSkeletonStage({ source, follow, timeSec, liveTime, ...props }: ReferenceSkeletonProps) {
+  const { doc, failed } = useTrackingFile(source.trackingFile);
+  const clip = videoClipTime(source, timeSec);
+  const time = liveTime ?? clip.seconds;
+  const dancers = useMemo(() => doc ? interpolateDancersAtTime(doc, time) : [], [doc, time]);
+  const path = useMemo(() => doc && follow && props.focusMemberId
+    ? buildCropPath(doc, props.focusMemberId) : null, [doc, follow, props.focusMemberId]);
+  if (!doc) {
+    return <span className="text-xs text-soft">{failed ? "追跡データを読み込めません" : "追跡データを読み込み中…"}</span>;
+  }
+  if (!clip.active) {
+    return <span className="text-xs text-soft">{clip.wait ? `映像開始まであと${clip.wait}秒` : "映像は終了しました"}</span>;
+  }
+  return <SkeletonStage {...props} doc={doc} dancers={dancers} timeSec={time} followPath={path} />;
+}
 
 function describeTitle(
   songTitle: string | null,
@@ -37,9 +62,10 @@ export function App() {
   const [mirror, setMirror] = useState(false);
   const [showOverlay, setShowOverlay] = useState(true);
   const [motionEnabled, setMotionEnabled] = useState(false);
+  const [silhouetteMode, setSilhouetteMode] = useState(false);
+  const [backShade, setBackShade] = useState(true);
   const [focusMemberId, setFocusMemberId] = useState<string | null>(null);
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
-  const [panelTab, setPanelTab] = useState<PanelTab>("formation");
   const [follow, setFollow] = useState(true);
   const [splitMode, setSplitMode] = useState<1 | 2 | 4>(() => {
     const p = new URLSearchParams(window.location.search).get("split");
@@ -47,10 +73,16 @@ export function App() {
   });
   const [videoOpacity, setVideoOpacity] = useState(1);
   const [skeletonScale, setSkeletonScale] = useState(1);
-  const [slot1Choice, setSlot1Choice] = useState<string>(
-    () => new URLSearchParams(window.location.search).get("slot") || "main",
+  const [firstSlot, setSlot1Choice] = useState<string>(
+    () => new URLSearchParams(window.location.search).get("slot") ?? "",
   );
-  const [slotChoices, setSlotChoices] = useState<[string, string, string]>(["", "", ""]);
+  const [slotChoices, setSlotChoices] = useState<[string, string, string]>(() => {
+    const params = new URLSearchParams(window.location.search);
+    return [params.get("slot2") ?? "", params.get("slot3") ?? "", params.get("slot4") ?? ""];
+  });
+  const referenceClock = useRef<{ id: string; clock: Pick<VideoClock, "now"> } | null>(null);
+  const [hideSlotHeaders, setHideSlotHeaders] = useState(false);
+  const [assignMode, setAssignMode] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const isPopout = useMemo(() => new URLSearchParams(window.location.search).get("popout") === "1", []);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
@@ -181,8 +213,9 @@ export function App() {
     const url = new URL(window.location.href);
     url.searchParams.set("popout", "1");
     url.searchParams.set("split", slot ? "1" : String(splitMode));
-    if (slot) url.searchParams.set("slot", slot);
-    else url.searchParams.delete("slot");
+    url.searchParams.set("slot", slot ?? slot1Choice);
+    url.searchParams.delete("tracking");
+    if (!slot) slotChoices.forEach((value, idx) => url.searchParams.set(`slot${idx + 2}`, value));
     window.open(url.toString(), `formation_popout_${slot ?? "multi"}`, "width=1280,height=720");
   };
 
@@ -219,10 +252,11 @@ export function App() {
     [doc.roster],
   );
   const memberById = useMemo(() => new Map(roster.map((m) => [m.id, m])), [roster]);
-  const camPath = useMemo(
-    () => (focusMemberId && follow ? buildCropPath(doc, focusMemberId) : null),
-    [doc, focusMemberId, follow],
+  const focusCamPath = useMemo(
+    () => (focusMemberId ? buildCropPath(doc, focusMemberId) : null),
+    [doc, focusMemberId],
   );
+  const camPath = follow ? focusCamPath : null;
   const stageBounds = useMemo(() => computeStageYBounds(doc), [doc]);
   const trackIds = useMemo(() => collectTrackIds(doc), [doc]);
   const dancers = useMemo(() => interpolateDancersAtTime(doc, currentTime), [doc, currentTime]);
@@ -248,7 +282,7 @@ export function App() {
 
   const toggleFocus = (id: string) => setFocusMemberId((prev) => (prev === id ? null : id));
   const handlePickDancerInVideo = (trackId: number | null) => {
-    setSelectedTrackId(trackId);
+    if (assignMode) setSelectedTrackId(trackId);
     if (trackId === null) {
       setFocusMemberId(null);
       return;
@@ -260,38 +294,92 @@ export function App() {
       setFollow(true);
     }
   };
+  const onSelectDancer = assignMode ? setSelectedTrackId : handlePickDancerInVideo;
   const songVideos = headerSong?.videos ?? [];
+  const separateTracking = Boolean(headerSong?.trackingSourceId);
+  const useLiveClock = separateTracking && source.videoSource.kind === "youtube";
+  const defaultView = useLiveClock ? "skeleton" : "main";
+  const trackedAlternates = songVideos.slice(1).filter(v => v.trackingFile);
+  const skeletonSource = (choice: string) => trackedAlternates.find(v => choice === `skeleton:${v.id}`);
+  const resolveSkeleton = (choice: string) => {
+    if (choice === "skeleton" || choice.startsWith("skeleton:")) {
+      return skeletonSource(choice) ? choice : "skeleton";
+    }
+    return null;
+  };
+  const slot1Choice = resolveSkeleton(firstSlot) ?? (
+    ["main", "3d", "radar"].includes(firstSlot) || songVideos.some(v => v.id === firstSlot) ? firstSlot : defaultView
+  );
+  const startSec = source.song?.trimStartSec ?? 0;
+  const renderSkeleton = (choice: string) => {
+    const props = {
+      memberById, focusMemberId, selectedTrackId, mirror, motionEnabled, skeletonScale, silhouetteMode, backShade,
+      onSelectTrack: handlePickDancerInVideo,
+    };
+    const video = skeletonSource(choice);
+    if (!video) {
+      return <SkeletonStage {...props} doc={doc} dancers={dancers} timeSec={currentTime}
+        followPath={follow ? focusCamPath : null} />;
+    }
+    const live = referenceClock.current;
+    return (
+      <ReferenceSkeletonStage
+        key={video.id}
+        {...props}
+        source={video}
+        follow={follow}
+        timeSec={currentTime + startSec}
+        liveTime={playback.isPlaying && live?.id === video.id ? live.clock.now() : undefined}
+      />
+    );
+  };
   const renderSlotOptions = (isSlot1: boolean) => {
     const trackedVideos = isSlot1
-      ? songVideos.slice(1).filter((v) => Boolean(v.trackingFile))
-      : songVideos.filter((v, i) => i === 0 || Boolean(v.trackingFile));
-    const plainVideos = songVideos.filter((v, i) => i > 0 && !v.trackingFile);
+      ? trackedAlternates
+      : songVideos.filter((v, i) => (i === 0 && !separateTracking) || Boolean(v.trackingFile));
+    const plainVideos = songVideos.filter((v, i) => (i > 0 || separateTracking) && !v.trackingFile && (!v.bilibiliId || v.localUrl));
+    const independentVideos = songVideos.filter(v => v.bilibiliId && !v.localUrl);
     return (
       <>
-        <optgroup label="追跡あり">
-          {isSlot1 && <option value="main">{songVideos[0]?.label ?? "メイン動画"}</option>}
+        {(trackedVideos.length > 0 || (isSlot1 && !useLiveClock)) && <optgroup label="追跡あり">
+          {isSlot1 && !useLiveClock && <option value="main">{separateTracking ? "ローカル映像" : songVideos[0]?.label ?? "定点カメラ"}</option>}
           {trackedVideos.map((v) => (
             <option key={v.id} value={v.id}>{v.label}</option>
           ))}
-        </optgroup>
+        </optgroup>}
         {plainVideos.length > 0 && (
           <optgroup label="通常映像">
             {plainVideos.map((v) => (
-              <option key={v.id} value={v.id}>{v.label}</option>
+              <option key={v.id} value={isSlot1 && useLiveClock && v === songVideos[0] ? "main" : v.id}>{v.label}</option>
             ))}
+          </optgroup>
+        )}
+        {independentVideos.length > 0 && (
+          <optgroup label="Bilibili（個別再生）">
+            {independentVideos.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
           </optgroup>
         )}
         <optgroup label="ステージ表示">
           <option value="radar">2D フォーメーション</option>
           <option value="3d">3D ステージ</option>
+          <option value="skeleton">{trackedAlternates.length ? `骨格のみ（${songVideos[0].label}）` : separateTracking ? "骨格のみ（定点）" : "骨格のみ"}</option>
+          {trackedAlternates.map(v => (
+            <option key={v.id} value={`skeleton:${v.id}`}>骨格のみ（{v.label}）</option>
+          ))}
         </optgroup>
       </>
     );
   };
   const resolveSlot = (idx: 0 | 1 | 2): string => {
     const chosen = slotChoices[idx];
+    const skeleton = resolveSkeleton(chosen);
+    if (skeleton) return skeleton;
     if (chosen === "radar" || chosen === "3d") return chosen;
     if (chosen && songVideos.some((v) => v.id === chosen)) return chosen;
+    if (separateTracking) {
+      if (idx === 0) return slot1Choice === "skeleton" ? songVideos[0].id : "skeleton";
+      if (songVideos[idx]) return songVideos[idx].id;
+    }
     if (songVideos[idx + 1]) return songVideos[idx + 1].id;
     return idx === 2 ? "3d" : "radar";
   };
@@ -306,9 +394,14 @@ export function App() {
     const choice = resolveSlot(idx);
     const matchedVideo = songVideos.find((v) => v.id === choice);
     return (
-      <div data-slot-box="" className="flex min-h-[12rem] flex-col overflow-hidden rounded-lg border border-divider bg-surface shell:min-h-0">
-        {!isFullscreen && (
-          <div className="flex items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
+      <div
+        data-slot-box=""
+        className={`flex flex-col overflow-hidden bg-surface shell:min-h-0 ${
+          hideSlotHeaders ? "min-h-0 rounded-none border-0" : "min-h-[12rem] rounded-lg border border-divider"
+        }`}
+      >
+        {!hideSlotHeaders && (
+          <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
             <span className="text-mute">画面 {idx + 2}</span>
             <select
               value={choice}
@@ -320,23 +413,29 @@ export function App() {
             </select>
           </div>
         )}
-        <div className="min-h-0 flex-1 bg-ink">
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
           {matchedVideo ? (
             <SyncedAltVideo
               key={`${idx}_${matchedVideo.id}`}
               source={matchedVideo}
+              referenceClock={referenceClock}
               videoOpacity={videoOpacity}
               tracking={{
                 memberById, focusMemberId, selectedTrackId, showOverlay, motionEnabled,
                 follow: follow && Boolean(focusMemberId),
                 skeletonScale,
+                silhouetteMode,
+                backShade,
                 onSelectTrack: handlePickDancerInVideo,
               }}
               currentTime={currentTime + startSec}
               playing={playback.isPlaying}
               rate={playback.playbackRate}
               mirror={mirror}
+              onTogglePlay={togglePlay}
             />
+          ) : resolveSkeleton(choice) ? (
+            renderSkeleton(choice)
           ) : choice === "3d" ? (
             <Stage3D
               doc={doc}
@@ -371,7 +470,6 @@ export function App() {
       </div>
     );
   };
-  const startSec = source.song?.trimStartSec ?? 0;
 
   return (
     <div className="flex min-h-[100dvh] flex-col overflow-x-hidden bg-ink text-fg shell:h-[100dvh] shell:overflow-hidden">
@@ -471,6 +569,15 @@ export function App() {
               >
                 <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />4
               </button>
+              <button
+                type="button"
+                aria-pressed={hideSlotHeaders}
+                onClick={() => setHideSlotHeaders((v) => !v)}
+                className="btn btn-secondary ml-1 px-2 py-1 text-xs"
+                title="各画面のタイトルバーと隙間を非表示にして密着表示"
+              >
+                枠非表示
+              </button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="flex items-center gap-1.5 text-xs text-soft">
@@ -515,16 +622,33 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!showOverlay) setShowOverlay(true);
-                    setMotionEnabled((v) => !showOverlay || !v);
-                  }}
-                  aria-pressed={motionEnabled && showOverlay}
+                  onClick={() => setMotionEnabled((v) => !v)}
+                  aria-pressed={motionEnabled}
                   className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
                   title="隠れたメンバーの推定動作を破線で表示"
                 >
                   <span>推定</span>
-                  <span className="inline-block w-[1.6rem] text-left">{motionEnabled && showOverlay ? "ON" : "OFF"}</span>
+                  <span className="inline-block w-[1.6rem] text-left">{motionEnabled ? "ON" : "OFF"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSilhouetteMode((v) => !v)}
+                  aria-pressed={silhouetteMode}
+                  className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                  title="全身シルエット輪郭モード"
+                >
+                  <span>輪郭</span>
+                  <span className="inline-block w-[1.6rem] text-left">{silhouetteMode ? "ON" : "OFF"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBackShade((v) => !v)}
+                  aria-pressed={backShade}
+                  className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                  title="背面を濃い陰影色で表示"
+                >
+                  <span>背面</span>
+                  <span className="inline-block w-[1.6rem] text-left">{backShade ? "ON" : "OFF"}</span>
                 </button>
                 <button
                   type="button"
@@ -555,19 +679,29 @@ export function App() {
           <div
             className={
               splitMode === 1
-                ? "flex flex-col justify-center shell:min-h-0 shell:flex-1 shell:[container-type:size]"
+                ? "flex flex-col shell:min-h-0 shell:flex-1"
                 : splitMode === 2
-                  ? "grid grid-cols-1 gap-2 md:grid-cols-2 shell:min-h-0 shell:flex-1"
-                  : "grid grid-cols-1 gap-2 md:grid-cols-2 md:grid-rows-2 shell:min-h-0 shell:flex-1"
+                  ? `grid grid-cols-1 md:grid-cols-2 shell:min-h-0 shell:flex-1 ${hideSlotHeaders ? "gap-0 bg-black" : "gap-2"}`
+                  : `grid grid-cols-1 md:grid-cols-2 md:grid-rows-2 shell:min-h-0 shell:flex-1 ${hideSlotHeaders ? "gap-0 bg-black" : "gap-2"}`
             }
           >
-            <div data-slot-box="" className={splitMode === 1 ? "flex flex-col overflow-hidden rounded-lg border border-divider bg-surface shell:min-h-0 shell:flex-1" : "flex min-h-[12rem] flex-col overflow-hidden rounded-lg border border-divider bg-surface shell:min-h-0"}>
-              {!isFullscreen && (
-                <div className="flex items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
+            <div className="contents">
+            <div
+              data-slot-box=""
+              className={
+                splitMode === 1
+                  ? `flex flex-col overflow-hidden bg-surface shell:min-h-0 shell:flex-1 ${hideSlotHeaders ? "rounded-none border-0" : "rounded-lg border border-divider"}`
+                  : `flex flex-col overflow-hidden bg-surface shell:min-h-0 ${hideSlotHeaders ? "min-h-0 rounded-none border-0" : "min-h-[12rem] rounded-lg border border-divider"}`
+              }
+            >
+              {!hideSlotHeaders && (
+                <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
                   <span className="text-mute">画面 1</span>
                   <select
                     value={slot1Choice}
-                    onChange={(e) => setSlot1Choice(e.target.value)}
+                    onChange={(e) => {
+                      setSlot1Choice(e.target.value);
+                    }}
                     aria-label="画面 1 の表示"
                     className="rounded border border-edge bg-surface px-1.5 py-0.5 text-xs text-fg"
                   >
@@ -575,10 +709,10 @@ export function App() {
                   </select>
                 </div>
               )}
-              <div className={splitMode === 1 ? "relative flex min-h-0 flex-1 flex-col justify-center bg-ink shell:[container-type:size]" : "relative min-h-0 flex-1 bg-ink"}>
-                <div className={slot1Choice !== "main" ? "hidden" : splitMode === 1 ? "contents" : "h-full w-full"}>
+              <div className={splitMode === 1 ? "relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-black shell:[container-type:size]" : "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"}>
+                <div className={slot1Choice !== "main" ? "hidden" : splitMode === 1 ? "contents" : "flex h-full w-full items-center justify-center"}>
                   <VideoStage
-                    startSec={startSec}
+                    startSec={startSec + (useLiveClock ? songVideos[0]?.offsetSec ?? 0 : 0)}
                     source={source.videoSource}
                     loading={source.loading}
                     doc={doc}
@@ -587,12 +721,14 @@ export function App() {
                     focusMemberId={focusMemberId}
                     selectedTrackId={selectedTrackId}
                     mirror={mirror}
-                    showOverlay={showOverlay}
+                    showOverlay={showOverlay && !useLiveClock}
                     motionEnabled={motionEnabled}
                     videoOpacity={videoOpacity}
                     skeletonScale={skeletonScale}
+                    silhouetteMode={silhouetteMode}
+                    backShade={backShade}
                     timeSec={currentTime}
-                    followPath={follow ? camPath : null}
+                    followPath={follow && !useLiveClock ? camPath : null}
                     getTime={playback.getTime}
                     clockHandlers={playback.clockHandlers}
                     onClock={playback.bindClock}
@@ -610,11 +746,12 @@ export function App() {
                       <SyncedAltVideo
                         key={`slot1_${matchedVideo.id}`}
                         source={matchedVideo}
+                        referenceClock={referenceClock}
                         videoOpacity={videoOpacity}
                         tracking={{
-                          memberById, focusMemberId, selectedTrackId, showOverlay,
-                          follow: follow && panelTab === "cam",
-                          onSelectTrack: setSelectedTrackId,
+                          memberById, focusMemberId, selectedTrackId, showOverlay, motionEnabled,
+                          follow: follow && Boolean(focusMemberId), skeletonScale, silhouetteMode, backShade,
+                          onSelectTrack: handlePickDancerInVideo,
                         }}
                         currentTime={currentTime + startSec}
                         playing={playback.isPlaying}
@@ -622,6 +759,9 @@ export function App() {
                         mirror={mirror}
                       />
                     );
+                  }
+                  if (resolveSkeleton(slot1Choice)) {
+                    return renderSkeleton(slot1Choice);
                   }
                   if (slot1Choice === "3d") {
                     return (
@@ -667,6 +807,7 @@ export function App() {
                 {renderSlot(2)}
               </>
             )}
+            </div>
           </div>
 
           <div className="flex items-center gap-2 rounded-lg border border-divider bg-surface px-3 py-1.5 text-xs">
@@ -751,6 +892,8 @@ export function App() {
               mirror={mirror}
               metronomeEnabled={playback.metronomeEnabled}
               loopMode={playback.loopMode}
+              loopCount={playback.loopCount}
+              onChangeLoopCount={playback.changeLoopCount}
               loopRange={playback.loopRange}
               onTogglePlay={togglePlay}
               onSeek={playback.seek}
@@ -768,7 +911,6 @@ export function App() {
         </div>
 
         {!isPopout && <SidePanel
-          onTabChange={setPanelTab}
           render={(tab, active) =>
             tab === "formation" ? (
               <StageRadar
@@ -778,10 +920,10 @@ export function App() {
                 trailsByTrack={trailsByTrack}
                 memberById={memberById}
                 focusMemberId={focusMemberId}
-                selectedTrackId={selectedTrackId}
+                selectedTrackId={assignMode ? selectedTrackId : null}
                 mirror={mirror}
                 loading={source.loading}
-                onSelectTrack={setSelectedTrackId}
+                onSelectTrack={onSelectDancer}
                 className="h-full"
               />
             ) : tab === "3d" ? (
@@ -793,10 +935,10 @@ export function App() {
                 trailsByTrack={trailsByTrack}
                 memberById={memberById}
                 focusMemberId={focusMemberId}
-                selectedTrackId={selectedTrackId}
+                selectedTrackId={assignMode ? selectedTrackId : null}
                 mirror={mirror}
                 active={active}
-                onSelectTrack={setSelectedTrackId}
+                onSelectTrack={onSelectDancer}
                 className="h-full"
               />
             ) : (
@@ -814,10 +956,10 @@ export function App() {
                     trailsByTrack={trailsByTrack}
                     memberById={memberById}
                     focusMemberId={focusMemberId}
-                    selectedTrackId={selectedTrackId}
+                    selectedTrackId={assignMode ? selectedTrackId : null}
                     mirror={mirror}
                     loading={source.loading}
-                    onSelectTrack={setSelectedTrackId}
+                    onSelectTrack={onSelectDancer}
                     className="h-full"
                   />
                 )}
@@ -828,16 +970,36 @@ export function App() {
             <FocusChips roster={roster} focusMemberId={focusMemberId} onToggleFocusMember={toggleFocus} />
           }
           footer={
-            <TrackAssignBar
-              loading={source.loading}
-              doc={doc}
-              roster={roster}
-              trackIds={trackIds}
-              activeTrackIds={dancers.map((d) => d.track_id)}
-              selectedTrackId={selectedTrackId}
-              onSelectTrack={setSelectedTrackId}
-              onAssignMember={source.assignTrack}
-            />
+            <div className="flex flex-col gap-1.5">
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  aria-pressed={assignMode}
+                  onClick={() => {
+                    setAssignMode((v) => {
+                      if (v) setSelectedTrackId(null);
+                      return !v;
+                    });
+                  }}
+                  className="btn btn-quiet px-2 py-1 text-xs"
+                  title="トラック割り当て編集モードの切替"
+                >
+                  割当編集 {assignMode ? "ON" : "OFF"}
+                </button>
+              </div>
+              {assignMode && (
+                <TrackAssignBar
+                  loading={source.loading}
+                  doc={doc}
+                  roster={roster}
+                  trackIds={trackIds}
+                  activeTrackIds={dancers.map((d) => d.track_id)}
+                  selectedTrackId={selectedTrackId}
+                  onSelectTrack={setSelectedTrackId}
+                  onAssignMember={source.assignTrack}
+                />
+              )}
+            </div>
           }
         />}
       </main>
