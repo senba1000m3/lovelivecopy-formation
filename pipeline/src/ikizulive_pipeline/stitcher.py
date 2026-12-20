@@ -11,6 +11,7 @@ from .gap_recovery import enforce_frame_exclusivity, recover_missing_gaps
 from .height_guard import HeightModel
 from .identity_window import resolve_identity_windows
 from .seed_tracking import merge_interval_bidirectional, track_from_seed, discover_partial_anchors_in_interval
+from .reviewed import apply_labels, reviewed_frames
 from .smoothing import make_invisible_obs
 from .tracklets import (
     build_tracklet_appearance,
@@ -31,11 +32,59 @@ def stitch_member_trajectories(
     fps: float,
     max_gap_sec: float = 2.0,
     keyframe_gt: dict[int, dict[int, str]] | None = None,
+    manual: dict[int, dict[int, str]] | None = None,
+    review: dict | None = None,
 ) -> tuple[dict[int, list[dict]], dict[str, int]]:
     del max_gap_sec
     frame_times = [float(fr.get("t", fr["frame_idx"] / fps)) for fr in raw_frames]
     cache = precompute_frame_data(raw_frames, features, height_model, matrix)
     floor_stats = recover_floor_and_lift(cache, matrix)
+    members = {p.member_id: p.track_id for p in prototypes}
+    n = len(cache)
+    if review is not None:
+        per_member = {tid: {} for tid in members.values()}
+        labels = reviewed_frames(review, members, n)
+        apply_labels(cache, per_member, members, enumerate(labels))
+        stats = {"reviewed_from": review.get("first_dance_frame", 0), "reviewed_through": review["last_dance_frame"]}
+    else:
+        per_member, stats = _automatic(cache, prototypes, frame_times, raw_frames, features, height_model, matrix, fps, keyframe_gt)
+    apply_labels(cache, per_member, members, (manual or {}).items(), manual=True)
+
+    for obs_map in per_member.values():
+        for fidx, obs in obs_map.items():
+            obs["lift_px"] = float(cache[fidx]["lift_px"][obs["_det_idx"]])
+
+    proto_by_tid = {p.track_id: p.member_id for p in prototypes}
+    trajectories: dict[int, list[dict]] = {}
+    partial_count = 0
+    visible_count = 0
+    for tid in sorted(per_member.keys()):
+        mid = proto_by_tid[tid]
+        obs_map = per_member[tid]
+        frames_list: list[dict] = []
+        for fidx in range(n):
+            if fidx in obs_map:
+                obs = obs_map[fidx]
+                visible_count += 1
+                if obs["partial"]:
+                    partial_count += 1
+                frames_list.append(obs)
+            else:
+                frames_list.append(make_invisible_obs(fidx, tid, mid))
+        trajectories[tid] = frames_list
+
+    partial_det_count = sum(1 for item in cache for g in item["guarded"] if g.partial)
+    stats.update({
+        "floor": floor_stats,
+        "partial_detections": partial_det_count,
+        "visible_observations": visible_count,
+        "partial_observations": partial_count,
+        "invisible_observations": len(prototypes) * n - visible_count,
+    })
+    return trajectories, stats
+
+
+def _automatic(cache, prototypes, frame_times, raw_frames, features, height_model, matrix, fps, keyframe_gt):
     tracklet_splits = split_suspect_tracklets(cache, prototypes, frame_times)
     tracklet_app = build_tracklet_appearance(cache)
     anchors = discover_clean_anchors(
@@ -43,7 +92,7 @@ def stitch_member_trajectories(
         min_spacing_frames=90, keyframe_gt=keyframe_gt,
     )
     if not anchors:
-        raise RuntimeError("No clean 10/10 anchor frames discovered")
+        raise RuntimeError("No complete anchor frames discovered")
 
     n = len(raw_frames)
     per_member: dict[int, dict[int, dict]] = {p.track_id: {} for p in prototypes}
@@ -107,43 +156,14 @@ def stitch_member_trajectories(
     post_identity = resolve_identity_windows(cache, per_member, prototypes, frame_times)
     free_claimed = claim_free_detections(cache, per_member, prototypes, frame_times, raw_active_range)
 
-    for obs_map in per_member.values():
-        for fidx, obs in obs_map.items():
-            obs["lift_px"] = float(cache[fidx]["lift_px"][obs["_det_idx"]])
-
-    proto_by_tid = {p.track_id: p.member_id for p in prototypes}
-    trajectories: dict[int, list[dict]] = {}
-    partial_count = 0
-    visible_count = 0
-    for tid in sorted(per_member.keys()):
-        mid = proto_by_tid[tid]
-        obs_map = per_member[tid]
-        frames_list: list[dict] = []
-        for fidx in range(n):
-            if fidx in obs_map:
-                obs = obs_map[fidx]
-                visible_count += 1
-                if obs["partial"]:
-                    partial_count += 1
-                frames_list.append(obs)
-            else:
-                frames_list.append(make_invisible_obs(fidx, tid, mid))
-        trajectories[tid] = frames_list
-
-    partial_det_count = sum(1 for item in cache for g in item["guarded"] if g.partial)
     stats = {
         "anchors_used": len(anchors),
         "partial_anchors_used": partial_anchors_used,
         "tracklet_splits": tracklet_splits,
-        "floor": floor_stats,
-        "partial_detections": partial_det_count,
-        "visible_observations": visible_count,
-        "partial_observations": partial_count,
-        "invisible_observations": len(prototypes) * n - visible_count,
         "gated_rejects": gated_rejects,
         "identity_pre": pre_identity,
         "identity_post": post_identity,
         "gap_recovered": gap_recovered,
         "free_detections_claimed": free_claimed,
     }
-    return trajectories, stats
+    return per_member, stats

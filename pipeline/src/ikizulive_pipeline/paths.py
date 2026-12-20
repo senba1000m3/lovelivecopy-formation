@@ -27,6 +27,10 @@ class VideoPaths:
         return self.dir / name
 
     @property
+    def review(self) -> Path:
+        return PIPELINE_DIR / "reviewed_tracks" / f"{self.video_id}.json"
+
+    @property
     def manual_keyframes(self) -> Path:
         return MANUAL_KEYFRAMES_DIR / f"{self.video_id}.json"
 

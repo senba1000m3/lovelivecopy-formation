@@ -20,7 +20,10 @@ from .appearance import extract_or_load_torso_features, load_prototypes, load_se
 from .audio import build_audio_grid
 from .calibration import load_homography
 from .height_guard import fit_perspective_height_model
+from .reviewed import identity_report
+from .occlusion_keypoints import clean_all_keypoints
 from .jump_filter import process_jumps_and_smooth
+from .identity import load_manual_keyframes
 from .paths import ROSTER_PATH, VideoPaths
 from .pose_lift import build_member_keypoints_tensor, load_pose3d_npz, verify_pose3d_axes
 from .smoothing import ensure_all_10_on_stage
@@ -46,13 +49,21 @@ def _signature(*files: Path) -> str:
 def _stitched(paths: VideoPaths, raw: dict, features, prototypes, keyframe_gt, matrix, h_model, fps, frame_times):
     cache = paths.file("stitched.pkl")
     sig = _signature(paths.raw_tracks, paths.prototypes, paths.homography, paths.features)
+    manual = load_manual_keyframes(paths.manual_keyframes)
+    review_path = paths.review
+    review = json.loads(review_path.read_text()) if review_path.exists() else None
+    if review and review.get("raw_sha256") and hashlib.sha256(paths.raw_tracks.read_bytes()).hexdigest() != review["raw_sha256"]:
+        raise ValueError("Raw tracks changed. Recheck reviewed ID ranges before applying them.")
+    if review and any(not review.get("first_dance_frame", 0) <= f <= review["last_dance_frame"] for f in manual):
+        raise ValueError("Manual label outside the reviewed dance interval")
+    sig = (sig, manual, review)
     if cache.exists():
         stored_sig, payload = pickle.loads(cache.read_bytes())
         if stored_sig == sig:
             return payload
     trajectories, stitch_stats = stitch_member_trajectories(
         raw_frames=raw["frames"], features=features, prototypes=prototypes, matrix=matrix,
-        height_model=h_model, fps=fps, keyframe_gt=keyframe_gt,
+        height_model=h_model, fps=fps, keyframe_gt={**keyframe_gt, **manual}, manual=manual, review=review,
     )
     trajectories, jump_stats = process_jumps_and_smooth(trajectories, fps=fps, frame_times=frame_times, height_model=h_model)
     payload = (trajectories, stitch_stats, jump_stats)
@@ -103,12 +114,12 @@ def _export_kpts(frames: list[FrameData], num_members: int, out: Path) -> None:
     np.savez_compressed(out, keypoints_coco=tensor, present_mask=present, track_ids=np.array(track_ids, dtype=np.int32))
 
 
-def build_formation(paths: VideoPaths, title: str, with_pose3d: bool) -> dict:
+def build_formation(paths: VideoPaths, title: str, with_pose3d: bool, roster_path: Path = ROSTER_PATH, *, export_2d: bool = False) -> dict:
     raw = json.loads(paths.raw_tracks.read_text())
     raw_frames, vmeta = raw["frames"], raw["video"]
     fps, duration_sec = float(vmeta["fps"]), float(vmeta["duration_sec"])
     calibration, matrix = load_homography(paths.homography)
-    roster = [Member.model_validate(item) for item in json.loads(ROSTER_PATH.read_text())]
+    roster = [Member.model_validate(item) for item in json.loads(roster_path.read_text(encoding="utf-8"))]
     h_model = fit_perspective_height_model(raw_frames)
     features = extract_or_load_torso_features(paths.video, raw_frames, paths.features)
     prototypes, _, _ = load_prototypes(paths.prototypes)
@@ -127,6 +138,8 @@ def build_formation(paths: VideoPaths, title: str, with_pose3d: bool) -> dict:
 
     active = [int(fr["frame_idx"]) for fr in raw_frames if fr["detections"]]
     active_range = (min(active), max(active)) if active else (0, max(0, len(raw_frames) - 1))
+    if "reviewed_through" in stitch_stats:
+        active_range = (stitch_stats.get("reviewed_from", 0), stitch_stats["reviewed_through"])
     stage_fill_stats = ensure_all_10_on_stage(
         trajectories=trajectories, fps=fps, active_start=active_range[0], active_end=active_range[1],
         poses_by_tid=poses, masks_by_tid=masks, frame_times=frame_times, cached_kpts_by_tid=kpts_cache, matrix=matrix,
@@ -138,13 +151,14 @@ def build_formation(paths: VideoPaths, title: str, with_pose3d: bool) -> dict:
         for fr in raw_frames
     ]
     report = {"stitch": stitch_stats, "jumps": jump_stats, "stage_fill": stage_fill_stats, "pose3d": pose3d_report}
-    if not with_pose3d:
+    if not with_pose3d and not export_2d:
         _export_kpts(frames, len(roster), paths.kpts)
         return report
 
     doc = FormationDocument(
         video=VideoMetadata(
-            title=title, filename=vmeta["filename"], fps=fps, width=int(vmeta["width"]), height=int(vmeta["height"]),
+            title=title, source_url=f"https://www.youtube.com/watch?v={paths.video_id}" if export_2d else None,
+            filename=vmeta["filename"], fps=fps, width=int(vmeta["width"]), height=int(vmeta["height"]),
             duration_sec=duration_sec, frame_count=int(vmeta["frame_count"]), sample_stride=1,
         ),
         stage=StageConfig(width_m=10.0, depth_m=6.0, numbering_step_m=1.0, homography=calibration),
@@ -154,7 +168,15 @@ def build_formation(paths: VideoPaths, title: str, with_pose3d: bool) -> dict:
         frames=frames,
         conflicts=[],
     )
-    paths.formation_raw.write_text(json.dumps(doc.model_dump(mode="json"), separators=(",", ":")))
+    data = doc.model_dump(mode="json")
+    if export_2d:
+        report["keypoints_cleaned"] = clean_all_keypoints(data, raw_frames)
+        doc = FormationDocument.model_validate(data)
+    audit = identity_report(data, raw_frames, load_manual_keyframes(paths.manual_keyframes))
+    paths.file("identity_review.json").write_text(json.dumps(audit, indent=2))
+    if any(e["reason"] == "manual_mismatch" for e in audit["events"]):
+        raise ValueError("Manual assignment changed during smoothing. See identity_review.json")
+    paths.formation_raw.write_text(json.dumps(data, separators=(",", ":")))
     metrics = compute_trajectory_metrics(doc, active_range=active_range, height_model=h_model)
     report["metrics"] = metrics
     report["invariant_failures"] = check_formation_invariants(doc, metrics)

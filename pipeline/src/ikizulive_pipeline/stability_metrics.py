@@ -131,8 +131,10 @@ def measure(doc: dict) -> dict[str, tuple[int, int]]:
         cvs.append(np.nanstd(length, 0) / np.nanmean(length, 0))
     cv = np.array(cvs)
     out["bone length CV >1% (member x bone)"] = (int((cv > 0.01).sum()), cv.size)
-    out["_bone_cv_max"] = (int(round(float(np.nanmax(cv)) * 10000)), 10000)
-    out["_bone_cv_mean"] = (int(round(float(np.nanmean(cv)) * 10000)), 10000)
+    max_cv = float(np.nanmax(cv)) if np.any(np.isfinite(cv)) else 0.0
+    mean_cv = float(np.nanmean(cv)) if np.any(np.isfinite(cv)) else 0.0
+    out["_bone_cv_max"] = (int(round(max_cv * 10000)), 10000)
+    out["_bone_cv_mean"] = (int(round(mean_cv * 10000)), 10000)
 
     bad = 0
     for (upper, lower) in KNEES + ELBOWS:

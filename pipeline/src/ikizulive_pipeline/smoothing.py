@@ -146,7 +146,7 @@ def suppress_isolated_strobe_blips(
             if run_len <= max_blip_frames and i >= min_inv_pad and (n - 1 - j) >= min_inv_pad:
                 left_ok = all(not frames_list[k].get("visible", True) for k in range(i - min_inv_pad, i))
                 right_ok = all(not frames_list[k].get("visible", True) for k in range(j + 1, j + 1 + min_inv_pad))
-                if left_ok and right_ok:
+                if left_ok and right_ok and not any(obs.get("_manual") for obs in frames_list[i:j + 1]):
                     for k in range(i, j + 1):
                         frames_list[k] = make_invisible_obs(frames_list[k]["frame_idx"], tid, mid)
                         suppressed += 1

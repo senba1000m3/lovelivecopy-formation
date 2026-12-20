@@ -17,11 +17,12 @@ def process_command(
     gpu: Annotated[str, typer.Option(help="Colab accelerator")] = "T4",
     force: Annotated[Optional[str], typer.Option(help=f"Re-run from this stage onward: {', '.join(STAGES)}")] = None,
     until: Annotated[str, typer.Option(help="Last stage to run")] = STAGES[-1],
+    roster: Annotated[Optional[str], typer.Option(help="Roster ID from shared/roster/catalog.json (e.g. liella_9) or JSON path")] = None,
 ) -> None:
     for name in (force, until):
         if name is not None and name not in STAGES:
             raise typer.BadParameter(f"unknown stage {name}; choose from {', '.join(STAGES)}")
-    cfg = RunConfig(gpu=gpu, force=force, until=until)
+    cfg = RunConfig(gpu=gpu, force=force, until=until, roster=roster)
     targets = process(video_ids, cfg)
     summary = [summarize(t) for t in targets]
     print(json.dumps({"videos": summary, "colab": cfg.gpu_reports}, indent=1, ensure_ascii=False))

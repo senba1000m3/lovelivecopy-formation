@@ -101,6 +101,20 @@ def discover_partial_anchors_in_interval(
     return per_tid
 
 
+def ambiguous_rows(cost, matches, overlaps):
+    # A near tie between two complete assignments during overlap is weak
+    # evidence. Keep the previous velocities until the dancers separate.
+    uncertain = set()
+    for i, (a, x) in enumerate(matches):
+        for b, y in matches[i + 1:]:
+            if max(overlaps[x], overlaps[y]) < 0.35:
+                continue
+            margin = cost[a, y] + cost[b, x] - cost[a, x] - cost[b, y]
+            if margin < 0.25:
+                uncertain.update((a, b))
+    return uncertain
+
+
 def track_from_seed(
     cache: list[dict],
     tracklet_app: dict[int, tuple[np.ndarray, bool, np.ndarray, bool]],
@@ -226,8 +240,10 @@ def track_from_seed(
                 cost[mi, di] = 3.5 * dist_pred + 1.2 * dist_last + soft_app + tid_bonus + gap_penalty + anchor_bonus
 
         row_ind, col_ind = linear_sum_assignment(cost)
-        for mi, di in zip(row_ind, col_ind):
-            if di >= n_d or cost[mi, di] >= INF_COST * 0.5:
+        matches = [(mi, di) for mi, di in zip(row_ind, col_ind) if di < n_d and cost[mi, di] < INF_COST * 0.5]
+        uncertain = ambiguous_rows(cost, matches, overlaps)
+        for mi, di in matches:
+            if mi in uncertain:
                 continue
             st = states[mi]
             det = dets[di]

@@ -374,6 +374,7 @@ def discover_clean_anchors(
     keyframe_gt: dict[int, dict[int, str]] | None = None,
 ) -> list[tuple[int, dict[int, int]]]:
     protos = sorted(prototypes, key=lambda p: p.track_id)
+    n_members = len(protos)
     proto_by_mid = {p.member_id: p.track_id for p in protos}
     gt_frames = keyframe_gt or {}
     candidates: list[tuple[int, dict[int, int], dict[int, tuple[float, float]]]] = []
@@ -381,7 +382,7 @@ def discover_clean_anchors(
     for frame in raw_frames:
         fidx = int(frame["frame_idx"])
         dets = frame["detections"]
-        if len(dets) != 10:
+        if len(dets) != n_members:
             continue
 
         if fidx in gt_frames:
@@ -391,7 +392,7 @@ def discover_clean_anchors(
                 mid = gt_map.get(int(d["track_id"]))
                 if mid is not None and mid in proto_by_mid:
                     assign[proto_by_mid[mid]] = di
-            if len(assign) == 10:
+            if len(assign) == n_members:
                 guarded = [guard_detection_foot(d, height_model) for d in dets]
                 if all(g is not None for g in guarded):
                     uv_arr = np.array([[g[0], g[1]] for g in guarded], dtype=np.float64)
@@ -408,9 +409,9 @@ def discover_clean_anchors(
         if not bool(np.all(f_bval) and np.all(f_pval)):
             continue
 
-        cost = np.zeros((10, 10), dtype=np.float64)
+        cost = np.zeros((n_members, n_members), dtype=np.float64)
         for mi, pr in enumerate(protos):
-            for di in range(10):
+            for di in range(n_members):
                 db, dp, _ = appearance_distance(
                     f_bib[di],
                     bool(f_bval[di]),
@@ -427,8 +428,8 @@ def discover_clean_anchors(
         mean_c = float(np.mean([cost[m, d] for m, d in zip(ri, ci)]))
         min_swap = min(
             (cost[ri[a], ci[b]] + cost[ri[b], ci[a]] - cost[ri[a], ci[a]] - cost[ri[b], ci[b]])
-            for a in range(10)
-            for b in range(a + 1, 10)
+            for a in range(n_members)
+            for b in range(a + 1, n_members)
         )
         if mean_c < ANCHOR_MEAN_MAX and max_c < ANCHOR_MAX_MAX and min_swap > ANCHOR_MIN_SWAP:
             uv_arr = np.array([[g[0], g[1]] for g in guarded], dtype=np.float64)

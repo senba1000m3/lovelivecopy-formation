@@ -157,7 +157,14 @@ def seed_identity(
         "labelled_track_ids": len(labels),
         "seed_frames": picks,
     }
+    manual = manual_keyframes or {}
     if len(picks) < MIN_SEED_FRAMES:
+        if manual:
+            seed_prototypes_from_keyframes(raw_frames, features, roster_path, manual, prototypes_out_path=out_path)
+            report["manual_keyframes"] = sorted(manual)
+            report["final_seed_frames"] = sorted(manual)
+            report["mode"] = "manual_only"
+            return SeedResult(keyframe_gt=manual, track_labels={}, report=report)
         raise RuntimeError(
             f"Bib colours do not match prior {prior_name}: {len(picks)} vote-confirmed seed frames of "
             f"{len(candidates)} ten-person frames (need {MIN_SEED_FRAMES}); seed identities manually"

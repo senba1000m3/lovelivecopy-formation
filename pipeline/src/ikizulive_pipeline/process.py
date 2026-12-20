@@ -28,6 +28,7 @@ from .paths import (
     VideoPaths,
 )
 from .reference_gt import PV9_KEYFRAME_GT
+from .roster import write_resolved_roster
 from .stabilize_run import stabilize_file
 from .stage_state import STAGES, StageState
 from .verify import (
@@ -41,6 +42,7 @@ from .verify import (
 class Target:
     paths: VideoPaths
     state: StageState
+    roster_path: Path = ROSTER_PATH
     error: str | None = None
 
     @property
@@ -53,6 +55,7 @@ class RunConfig:
     gpu: str = "T4"
     force: str | None = None
     until: str = STAGES[-1]
+    roster: str | None = None
     gpu_reports: list[dict] = field(default_factory=list)
 
 
@@ -109,7 +112,7 @@ def _stage_identity(t: Target) -> dict:
     frames = raw["frames"]
     features = extract_or_load_torso_features(p.video, frames, p.features)
     h_model = fit_perspective_height_model(frames)
-    result = seed_identity(frames, features, ROSTER_PATH, REFERENCE_PROTOTYPES_PATH, h_model, p.prototypes, "reference bib prototypes", load_manual_keyframes(p.manual_keyframes))
+    result = seed_identity(frames, features, t.roster_path, REFERENCE_PROTOTYPES_PATH, h_model, p.prototypes, "reference bib prototypes", load_manual_keyframes(p.manual_keyframes))
     report = result.report
     if p.video_id == REFERENCE_VIDEO_ID:
         report["agreement_with_hand_labelled_keyframes"] = _compare_with_hand_labels(result.track_labels)
@@ -127,19 +130,19 @@ def _compare_with_hand_labels(track_labels: dict[int, str]) -> dict:
 
 
 def _stage_pass_a(t: Target) -> dict:
-    return build_formation(t.paths, "", with_pose3d=False)["stitch"]
+    return build_formation(t.paths, "", with_pose3d=False, roster_path=t.roster_path)["stitch"]
 
 
 def _stage_pass_b(t: Target) -> dict:
     meta = json.loads(t.paths.meta.read_text())
-    report = build_formation(t.paths, meta["title"], with_pose3d=True)
+    report = build_formation(t.paths, meta["title"], with_pose3d=True, roster_path=t.roster_path)
     t.paths.build_report.write_text(json.dumps(report, indent=1, default=str))
     return {"invariant_failures": len(report["invariant_failures"])}
 
 
 def _stage_stabilize(t: Target) -> dict:
     p = t.paths
-    stabilize_file(p.formation_raw, p.formation, p.stabilize_report, p.raw_tracks, p.homography)
+    stabilize_file(p.formation_raw, p.formation, p.stabilize_report, p.raw_tracks, p.homography, reviewed=p.review.exists())
     return {}
 
 
@@ -150,6 +153,9 @@ def _stage_verify(t: Target) -> dict:
     raw = _load_raw(p)
     h_model = fit_perspective_height_model(raw["frames"])
     active = [int(fr["frame_idx"]) for fr in raw["frames"] if fr["detections"]]
+    if p.review.exists():
+        review = json.loads(p.review.read_text())
+        active = [review.get("first_dance_frame", 0), review["last_dance_frame"]]
     metrics = compute_trajectory_metrics(doc, active_range=(min(active), max(active)), height_model=h_model)
     failures = check_formation_invariants(doc, metrics, pose_checks=False)
     report: dict = {"invariant_failures": failures, "invariants_pass": not failures, "metrics": metrics}
@@ -210,7 +216,13 @@ def process(video_ids: list[str], cfg: RunConfig, root: Path = OUTPUT_ROOT) -> l
     for vid in video_ids:
         paths = VideoPaths(vid, root)
         paths.dir.mkdir(parents=True, exist_ok=True)
-        target = Target(paths, StageState(paths.state))
+        roster_path = write_resolved_roster(cfg.roster, paths.file("roster.json")) if cfg.roster else ROSTER_PATH
+        target = Target(paths, StageState(paths.state), roster_path=roster_path)
+        for stage, source, output in (("identity", paths.manual_keyframes, paths.prototypes),
+                                      ("pass_a", paths.review, paths.kpts),
+                                      ("stabilize", paths.formation_raw, paths.formation)):
+            if source.exists() and output.exists() and source.stat().st_mtime_ns > output.stat().st_mtime_ns:
+                target.state.invalidate_from(stage)
         if cfg.force:
             target.state.invalidate_from(cfg.force)
         targets.append(target)

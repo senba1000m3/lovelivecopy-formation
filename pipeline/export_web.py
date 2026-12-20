@@ -1,6 +1,7 @@
 import argparse
 import base64
 import json
+import math
 import re
 from pathlib import Path
 
@@ -63,7 +64,7 @@ class TrackEncoder:
     def dancer(self, d: dict) -> None:
         hidden = d.get("visible") is False
         pose = d.get("pose_3d")
-        has_pose = (not hidden) and bool(pose) and len(pose) == 17
+        has_pose = (not hidden) and bool(pose) and len(pose) == 17 and all(math.isfinite(c) for p in pose for c in p)
         flags = 0
         if d.get("occluded"):
             flags |= FLAG_OCCLUDED
@@ -91,7 +92,8 @@ class TrackEncoder:
         )
         if hidden:
             return
-        self.delta("hd", [round(d["heading"] * HEADING_SCALE)])
+        hd = d["heading"]
+        self.delta("hd", [round((hd if math.isfinite(hd) else 0.0) * HEADING_SCALE)])
         self.delta("bb", [round(v * PIXEL_SCALE) for v in d["bbox"]])
         self.delta("ft", [round(v * PIXEL_SCALE) for v in d["foot_uv"]])
         self.keypoints(d["keypoints"])
