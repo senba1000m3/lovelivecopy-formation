@@ -1,3 +1,4 @@
+import { unlockVideos } from "./lib/unlockVideos";
 import { AddVideo } from "./components/AddVideo";
 import { ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, Square } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
@@ -296,6 +297,11 @@ export function App() {
     }
   };
   const onSelectDancer = assignMode ? setSelectedTrackId : handlePickDancerInVideo;
+  const lockDialog = useRef<HTMLDialogElement>(null);
+  const lockTarget = useRef<{ idx: 0 | 1 | 2 | null; id: string } | null>(null);
+  const [unlockError, setUnlockError] = useState("");
+  const [unlocking, setUnlocking] = useState(false);
+  const lockedVideos = source.songs.find(song => song.id === headerSong?.id)?.videos?.filter(v => v.locked) ?? [];
   const addDialog = useRef<HTMLDialogElement>(null);
   const addTarget = useRef<0 | 1 | 2 | null>(null);
   const storageKey = `formation:extra:${headerSong?.id}`;
@@ -309,7 +315,7 @@ export function App() {
   const originalVideos = headerSong?.videos ?? (headerSong ? [{
     id: headerSong.youtubeId, youtubeId: headerSong.youtubeId, label: "定点カメラ"
   } as SongVideoSource] : []);
-  const songVideos = [...originalVideos, ...savedVideos];
+  const songVideos = [...originalVideos, ...savedVideos].filter(v => !v.locked && !lockedVideos.some(item => item.id === v.id));
   const findVideo = (id: string) => songVideos.find(v => v.id === id);
   const separateTracking = Boolean(headerSong?.trackingSourceId);
   const useLiveClock = separateTracking && source.videoSource.kind === "youtube";
@@ -374,6 +380,11 @@ export function App() {
             {independentVideos.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
           </optgroup>
         )}
+        {lockedVideos.length > 0 && (
+          <optgroup label="パスワード保護">
+            {lockedVideos.map(v => <option key={v.id} value={`locked:${v.id}`}>🔒 {v.label}</option>)}
+          </optgroup>
+        )}
         <optgroup label="ステージ表示">
           <option value="radar">2D フォーメーション</option>
           <option value="3d">3D ステージ</option>
@@ -407,7 +418,11 @@ export function App() {
     });
   };
   const chooseView = (idx: 0 | 1 | 2 | null, value: string) => {
-    if (value === "add-video") {
+    if (value.startsWith("locked:")) {
+      lockTarget.current = { idx, id: value.slice(7) };
+      setUnlockError("");
+      lockDialog.current?.showModal();
+    } else if (value === "add-video") {
       addTarget.current = idx;
       addDialog.current?.showModal();
     } else if (idx === null) {
@@ -565,6 +580,39 @@ export function App() {
           ref={playerColumnRef}
           className={`flex flex-col shell:min-h-0 ${isFullscreen ? "h-screen w-screen gap-2 bg-black p-2" : isPopout ? "min-h-0 flex-1 gap-2" : "gap-3"}`}
         >
+          <dialog ref={lockDialog} key={headerSong?.id} className="m-auto w-[min(90vw,22rem)] rounded-xl border border-edge bg-surface p-5 text-fg backdrop:bg-black/60"
+            aria-label="映像のロック解除" onClose={e => e.currentTarget.querySelector("form")?.reset()}>
+            <form className="grid gap-3" onSubmit={async e => {
+              e.preventDefault();
+              const target = lockTarget.current;
+              const dialog = lockDialog.current;
+              if (!target || !dialog || unlocking) return;
+              setUnlocking(true);
+              setUnlockError("");
+              try {
+                const songs = await unlockVideos(source.songs, String(new FormData(e.currentTarget).get("password")));
+                const entry = songs.find(s => s.id === headerSong?.id);
+                if (!entry || !dialog.open || dialog !== lockDialog.current) return;
+                source.setSongs(songs);
+                await source.selectSong(entry, true);
+                chooseView(target.idx, target.idx === null && entry.videos?.[0]?.id === target.id ? "main" : target.id);
+                dialog.close();
+              } catch {
+                setUnlockError("パスワードが正しくありません。");
+              } finally {
+                setUnlocking(false);
+              }
+            }}>
+              <strong>映像のロック解除</strong>
+              <input name="password" type="password" aria-label="パスワード" placeholder="パスワード" required autoComplete="off"
+                className="min-w-0 rounded border border-edge bg-raised p-2" />
+              {unlockError && <span role="alert" className="text-sm">{unlockError}</span>}
+              <div className="flex justify-end gap-2">
+                <button type="button" className="btn btn-quiet" onClick={() => lockDialog.current?.close()}>キャンセル</button>
+                <button disabled={unlocking} className="btn btn-secondary">解除する</button>
+              </div>
+            </form>
+          </dialog>
           {headerSong && !isPopout && <AddVideo key={storageKey} dialog={addDialog}
             song={headerSong.id} videos={songVideos} saved={savedVideos}
             update={(items, selected) => {

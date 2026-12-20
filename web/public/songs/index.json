@@ -6,7 +6,7 @@
     "artist": "いきづらい部！",
     "durationSec": 294.5,
     "trimStartSec": 0.5,
-    "trimEndSec": 295.0,
+    "trimEndSec": 295,
     "file": "songs/NipPR9qulwg.json"
   },
   {
@@ -233,14 +233,14 @@
       {
         "id": "BV1FATX6qESU",
         "label": "定点（小妍・エマソロ）",
-        "mediaUrl": "https://cuse67mm21.ufs.sh/f/Rl6wIZuVJtNMLZZlsHMurjJlOMERVyW9qcSPmUsFwkYZN2bi",
-        "trackingFile": "songs/BV1FATX6qESU.json"
+        "trackingFile": "songs/BV1FATX6qESU.json",
+        "locked": true
       },
       {
         "id": "BV1kBEp6nETE",
         "label": "8th Live 大阪 Day1",
-        "mediaUrl": "https://cuse67mm21.ufs.sh/f/Rl6wIZuVJtNMreVwaHOaBblmKOgdE3ekA0UMHScqX7W6JryP",
-        "offsetSec": -1.502
+        "offsetSec": -1.502,
+        "locked": true
       }
     ],
     "preferLocalVideos": true
@@ -250,7 +250,7 @@
     "youtubeId": "wgsIbUoWqQM",
     "title": "「TOKIMEKI Runners」フル",
     "artist": "虹ヶ咲学園スクールアイドル同好会",
-    "durationSec": 271.0,
+    "durationSec": 271,
     "trimStartSec": 2.06,
     "trimEndSec": 273.06,
     "file": "songs/wgsIbUoWqQM.json",
@@ -359,19 +359,18 @@
       {
         "id": "BV149yAYzEPQ",
         "label": "μ's・Aqours・虹ヶ咲 合同",
-        "mediaUrl": "https://cuse67mm21.ufs.sh/f/Rl6wIZuVJtNMZNHis2v1aSMufsn5HZERe3JQGUIoi2pLmt8O",
         "offsetSec": -0.441,
         "syncCuts": [
           {
             "at": 85.55,
             "offsetSec": -0.53
           }
-        ]
+        ],
+        "locked": true
       },
       {
         "id": "BV1Hz1xzrEq6",
         "label": "15th Fes ライブ（抜粋）",
-        "mediaUrl": "https://cuse67mm21.ufs.sh/f/Rl6wIZuVJtNM0YrMYwMHv0wQMJaEuWscC9rmeVDfnl3XObzP",
         "offsetSec": -1.78,
         "syncCuts": [
           {
@@ -386,7 +385,8 @@
             "at": 85.55,
             "offsetSec": 99.464
           }
-        ]
+        ],
+        "locked": true
       }
     ],
     "preferLocalVideos": true

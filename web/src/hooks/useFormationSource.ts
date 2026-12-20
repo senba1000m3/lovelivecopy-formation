@@ -212,6 +212,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
     loadError,
     setLoadError,
     selectSong,
+    setSongs,
     pickVideoFile,
     pickJsonFile,
     resetDemo,

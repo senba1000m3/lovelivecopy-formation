@@ -13,6 +13,7 @@ export interface SongVideoSource {
   youtubeId?: string;
   bilibiliId?: string;
   mediaUrl?: string;
+  locked?: boolean;
   localUrl?: string;
   flipped?: boolean;
   offsetSec?: number;
@@ -294,8 +295,10 @@ export async function fetchManifest(): Promise<SongManifestEntry[]> {
 }
 
 export async function resolvePracticeVideos(song: SongManifestEntry): Promise<SongManifestEntry> {
-  if (!song.preferLocalVideos || !song.videos) return song;
-  const videos = await Promise.all(song.videos.map(async video => {
+  if (!song.videos) return song;
+  const available = song.videos.filter(v => !v.locked);
+  if (!song.preferLocalVideos) return { ...song, videos: available };
+  const videos = await Promise.all(available.map(async video => {
     if (video.mediaUrl) return video;
     const localUrl = baseUrl(`videos/${encodeURIComponent(video.id)}.mp4`);
     try {
@@ -312,7 +315,7 @@ export async function resolvePracticeVideos(song: SongManifestEntry): Promise<So
   if (tracked?.localUrl || tracked?.mediaUrl) {
     return { ...song, trackingSourceId: undefined, videos: [tracked, ...videos.filter(v => v !== tracked)] };
   }
-  if (tracked && !videos.some(v => v.youtubeId === song.youtubeId)) {
+  if (song.trackingSourceId && !videos.some(v => v.youtubeId === song.youtubeId)) {
     const live = { id: song.youtubeId, youtubeId: song.youtubeId, label: "ライブ（大阪 Day 1・同期）", offsetSec: song.fallbackOffsetSec };
     return { ...song, videos: [live, ...videos.map(v => v === tracked ? { ...v, trackingFile: undefined } : v)] };
   }

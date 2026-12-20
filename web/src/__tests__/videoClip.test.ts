@@ -7,20 +7,15 @@ function source(id: string): SongVideoSource {
 }
 
 describe("synchronized reference videos", () => {
-  it.each([200, 404])("uses the CDN directly even with a local response of %i", async status => {
+  it.each([200, 404])("excludes protected files even with local response %i", async status => {
     const probe = vi.fn(async () => new Response(null, { status, headers: { "Content-Type": "video/mp4" } }));
     vi.stubGlobal("fetch", probe);
     try {
       const solo = await resolvePracticeVideos(songs.find(s => s.id === "BV1FATX6qESU")!);
-      expect(solo.trackingSourceId).toBeUndefined();
-      expect(solo.videos?.[0].trackingFile).toBe(solo.file);
-      expect(solo.videos?.some(v => v.localUrl)).toBe(false);
+      expect(solo.videos?.[0].youtubeId).toBe("rU6rswE_bec");
       const tv = await resolvePracticeVideos(songs.find(s => s.id === "3EtwPz1_MGo")!);
-      const online = [...solo.videos!, ...tv.videos!].filter(v => v.id.startsWith("BV"));
-      expect(online).toHaveLength(4);
+      expect([...solo.videos!, ...tv.videos!].some(v => v.id.startsWith("BV") || v.mediaUrl)).toBe(false);
       expect(probe).not.toHaveBeenCalledWith(expect.stringContaining("videos/BV"), expect.anything());
-      expect(online.every(v => !v.localUrl)).toBe(true);
-      for (const video of online) expect(new URL(video.mediaUrl!).hostname).toMatch(/\.ufs\.sh$/);
     } finally {
       vi.unstubAllGlobals();
     }
