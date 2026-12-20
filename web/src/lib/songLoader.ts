@@ -12,6 +12,7 @@ export interface SongVideoSource {
   label: string;
   youtubeId?: string;
   bilibiliId?: string;
+  mediaUrl?: string;
   localUrl?: string;
   flipped?: boolean;
   offsetSec?: number;
@@ -295,6 +296,7 @@ export async function fetchManifest(): Promise<SongManifestEntry[]> {
 export async function resolvePracticeVideos(song: SongManifestEntry): Promise<SongManifestEntry> {
   if (!song.preferLocalVideos || !song.videos) return song;
   const videos = await Promise.all(song.videos.map(async video => {
+    if (video.mediaUrl) return video;
     const localUrl = baseUrl(`videos/${encodeURIComponent(video.id)}.mp4`);
     try {
       const res = await fetch(localUrl, { method: "HEAD", signal: AbortSignal.timeout(3000) });
@@ -307,7 +309,7 @@ export async function resolvePracticeVideos(song: SongManifestEntry): Promise<So
     return video;
   }));
   const tracked = videos.find(v => v.id === song.trackingSourceId);
-  if (tracked?.localUrl) {
+  if (tracked?.localUrl || tracked?.mediaUrl) {
     return { ...song, trackingSourceId: undefined, videos: [tracked, ...videos.filter(v => v !== tracked)] };
   }
   if (tracked && !videos.some(v => v.youtubeId === song.youtubeId)) {

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Formation Studio · 音声解析</title>
+<style>
+body{color-scheme:dark;background:#13161d;color:#eee;font:15px/1.6 system-ui;margin:2rem}
+p{overflow-wrap:anywhere}button{background:#f5c542;color:#181818;border:0;border-radius:6px;padding:.7rem 1rem;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.6}
+</style>
+<h2>このPCで音声を解析</h2>
+<p id="info">練習画面から開いてください。</p>
+<button hidden>解析して結果を返す</button>
+<p role="status"></p>
+<script>
+const target = new URLSearchParams(location.hash.slice(1)).get("origin");
+const allowed = ["https://formation.kannkannna.com", "https://senba1000m3.github.io"];
+const button = document.querySelector("button");
+const statusText = document.querySelector("[role=status]");
+if (location.origin === "http://127.0.0.1:5173" && window.opener && allowed.includes(target)) {
+  window.addEventListener("message", e => {
+    if (e.origin !== target || e.source !== window.opener || e.data?.type !== "formation:request") return;
+    const { song, url } = e.data;
+    document.querySelector("#info").textContent = url + " の解析結果を " + target + " に返します。";
+    button.hidden = false;
+    button.onclick = async () => {
+      button.disabled = true;
+      statusText.textContent = "音声を解析中…";
+      try {
+        const res = await fetch("http://127.0.0.1:18762/sync", {
+          method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({song,url})
+        });
+        const data = await res.json();
+        window.opener.postMessage({type:"formation:result",data}, target);
+        window.close();
+      } catch {
+        statusText.textContent = "StartSync.cmd を起動してから、もう一度お試しください。";
+        button.disabled = false;
+      }
+    };
+  });
+  window.opener.postMessage({type:"formation:ready"},target);
+}
+</script>
+</html>

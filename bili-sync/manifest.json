@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Formation Studio · Bilibili 同期",
+  "version": "1.0.0",
+  "content_scripts": [{
+    "matches": ["https://player.bilibili.com/player.html*"],
+    "all_frames": true,
+    "js": ["sync.js"]
+  }]
+}

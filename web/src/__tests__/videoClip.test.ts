@@ -7,14 +7,20 @@ function source(id: string): SongVideoSource {
 }
 
 describe("synchronized reference videos", () => {
-  it("uses the synchronized live clock when Pages has no local recordings", async () => {
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 404 }));
+  it.each([200, 404])("uses the CDN directly even with a local response of %i", async status => {
+    const probe = vi.fn(async () => new Response(null, { status, headers: { "Content-Type": "video/mp4" } }));
+    vi.stubGlobal("fetch", probe);
     try {
       const solo = await resolvePracticeVideos(songs.find(s => s.id === "BV1FATX6qESU")!);
-      expect(solo.videos?.[0].youtubeId).toBe("rU6rswE_bec");
-      expect(solo.videos?.[0].offsetSec).toBe(-0.353);
+      expect(solo.trackingSourceId).toBeUndefined();
+      expect(solo.videos?.[0].trackingFile).toBe(solo.file);
       expect(solo.videos?.some(v => v.localUrl)).toBe(false);
-      expect(solo.videos?.filter(v => v.bilibiliId)).toHaveLength(2);
+      const tv = await resolvePracticeVideos(songs.find(s => s.id === "3EtwPz1_MGo")!);
+      const online = [...solo.videos!, ...tv.videos!].filter(v => v.id.startsWith("BV"));
+      expect(online).toHaveLength(4);
+      expect(probe).not.toHaveBeenCalledWith(expect.stringContaining("videos/BV"), expect.anything());
+      expect(online.every(v => !v.localUrl)).toBe(true);
+      for (const video of online) expect(new URL(video.mediaUrl!).hostname).toMatch(/\.ufs\.sh$/);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -28,7 +34,7 @@ describe("synchronized reference videos", () => {
 
   it("uses the solo recording as the tracking timeline for both Osaka Live sources", () => {
     const solo = songs.find(s => s.id === "BV1FATX6qESU")!;
-    expect(solo.trackingSourceId).toBe(source(solo.id).bilibiliId);
+    expect(solo.trackingSourceId).toBe(source(solo.id).id);
     expect(videoClipTime(source(solo.id), 61.28).seconds).toBeCloseTo(61.28);
     expect(videoClipTime(source("BV1kBEp6nETE"), 61.28).seconds).toBeCloseTo(59.778);
   });

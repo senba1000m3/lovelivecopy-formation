@@ -78,7 +78,8 @@ export function useFormationSource(callbacks: SourceCallbacks) {
           window.history[replace ? "replaceState" : "pushState"](null, "", path);
         }
         document.title = `${entry.title} / ${entry.artist} | Formation Studio`;
-        const url = resolved.videos?.[0]?.localUrl;
+        const main = resolved.videos?.[0];
+        const url = main?.mediaUrl ?? main?.localUrl;
         setVideoSource(url ? { kind: "file", url } : { kind: "youtube", id: entry.youtubeId });
         callbacksRef.current.onDocumentReplaced("song");
       } catch (err) {

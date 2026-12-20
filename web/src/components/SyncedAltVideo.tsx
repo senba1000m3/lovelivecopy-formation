@@ -25,9 +25,9 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
   const lastSeek = useRef(-Infinity);
   const { seconds: targetT, active, wait } = videoClipTime(source, currentTime, offsetSec);
   const shouldPlay = active && playing;
-  const localSrc = source.localUrl
+  const localSrc = source.mediaUrl ?? (source.localUrl
     ? (/^(https?:|blob:|\/)/.test(source.localUrl) ? source.localUrl : baseUrl(source.localUrl))
-    : null;
+    : null);
 
   useEffect(() => {
     if (!referenceClock || !source.trackingFile || failed) return;
@@ -104,7 +104,7 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
   }, [clock, localSrc, shouldPlay, rate]);
 
   if (!localSrc && source.bilibiliId) {
-    return <IndependentVideo id={source.bilibiliId} label={source.label} time={Math.floor(targetT)} />;
+    return <BilibiliVideo id={source.bilibiliId} label={source.label} time={targetT} rate={rate} playing={shouldPlay} />;
   }
 
   return (
@@ -152,14 +152,40 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
   );
 }
 
-function IndependentVideo({ id, label, time }: { id: string; label: string; time: number }) {
-  const [start, setStart] = useState(time);
+function BilibiliVideo({ id, label, time, rate, playing }: {
+  id: string; label: string; time: number; rate: number; playing: boolean;
+}) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [start, setStart] = useState(Math.floor(time));
+  const [status, setStatus] = useState("");
+  const latest = useRef({ time, rate, playing });
+  latest.current = { time, rate, playing };
+  useEffect(() => {
+    const origin = "https://player.bilibili.com";
+    let lastReply = 0;
+    const receive = (e: MessageEvent) => {
+      if (e.origin !== origin || e.source !== frame.current?.contentWindow || e.data?.type !== "formation:status") return;
+      lastReply = performance.now();
+      setStatus(e.data.status);
+    };
+    window.addEventListener("message", receive);
+    const timer = window.setInterval(() => {
+      frame.current?.contentWindow?.postMessage({ type: "formation:sync", ...latest.current }, origin);
+      if (performance.now() - lastReply > 2500) setStatus("");
+    }, 100);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("message", receive);
+    };
+  }, []);
   return (
     <div className="flex h-full w-full flex-col">
-      <iframe title={label} className="min-h-0 w-full flex-1" allowFullScreen
+      <iframe ref={frame} title={label} className="min-h-0 w-full flex-1" allow="autoplay" allowFullScreen
         src={`https://player.bilibili.com/player.html?bvid=${encodeURIComponent(id)}&autoplay=0&danmaku=0&t=${start}`} />
-      <button className="bg-raised py-1 text-xs text-soft" onClick={() => setStart(time)}>
-        個別再生・練習位置に移動（{Math.floor(time / 60)}:{String(time % 60).padStart(2, "0")}）
+      <button className="bg-raised py-1 text-xs text-soft" disabled={Boolean(status)}
+        onClick={() => setStart(Math.floor(time))}>
+        {status === "ready" ? "同期中" : status === "blocked" ? "映像をクリックして再生" : status ? "同期準備中…"
+          : `個別再生・練習位置に移動（${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, "0")}）`}
       </button>
     </div>
   );

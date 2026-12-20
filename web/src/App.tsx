@@ -1,3 +1,4 @@
+import { AddVideo } from "./components/AddVideo";
 import { ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, Square } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { buildCropPath } from "./lib/cropPath";
@@ -295,7 +296,21 @@ export function App() {
     }
   };
   const onSelectDancer = assignMode ? setSelectedTrackId : handlePickDancerInVideo;
-  const songVideos = headerSong?.videos ?? [];
+  const addDialog = useRef<HTMLDialogElement>(null);
+  const addTarget = useRef<0 | 1 | 2 | null>(null);
+  const storageKey = `formation:extra:${headerSong?.id}`;
+  const [revision, refreshVideos] = useState(0);
+  const savedVideos = useMemo<SongVideoSource[]>(() => {
+    try {
+      const items = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+      return Array.isArray(items) ? items.filter(v => v?.id && !headerSong?.videos?.some(s => s.id === v.id)) : [];
+    } catch { return []; }
+  }, [storageKey, revision, headerSong]);
+  const originalVideos = headerSong?.videos ?? (headerSong ? [{
+    id: headerSong.youtubeId, youtubeId: headerSong.youtubeId, label: "定点カメラ"
+  } as SongVideoSource] : []);
+  const songVideos = [...originalVideos, ...savedVideos];
+  const findVideo = (id: string) => songVideos.find(v => v.id === id);
   const separateTracking = Boolean(headerSong?.trackingSourceId);
   const useLiveClock = separateTracking && source.videoSource.kind === "youtube";
   const defaultView = useLiveClock ? "skeleton" : "main";
@@ -308,7 +323,7 @@ export function App() {
     return null;
   };
   const slot1Choice = resolveSkeleton(firstSlot) ?? (
-    ["main", "3d", "radar"].includes(firstSlot) || songVideos.some(v => v.id === firstSlot) ? firstSlot : defaultView
+    ["main", "3d", "radar"].includes(firstSlot) || findVideo(firstSlot) ? firstSlot : defaultView
   );
   const startSec = source.song?.trimStartSec ?? 0;
   const renderSkeleton = (choice: string) => {
@@ -355,7 +370,7 @@ export function App() {
           </optgroup>
         )}
         {independentVideos.length > 0 && (
-          <optgroup label="Bilibili（個別再生）">
+          <optgroup label="Bilibili（拡張機能で同期）">
             {independentVideos.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
           </optgroup>
         )}
@@ -367,6 +382,7 @@ export function App() {
             <option key={v.id} value={`skeleton:${v.id}`}>骨格のみ（{v.label}）</option>
           ))}
         </optgroup>
+        {headerSong && !isPopout && <option value="add-video">＋ 映像を追加</option>}
       </>
     );
   };
@@ -375,7 +391,7 @@ export function App() {
     const skeleton = resolveSkeleton(chosen);
     if (skeleton) return skeleton;
     if (chosen === "radar" || chosen === "3d") return chosen;
-    if (chosen && songVideos.some((v) => v.id === chosen)) return chosen;
+    if (chosen && findVideo(chosen)) return chosen;
     if (separateTracking) {
       if (idx === 0) return slot1Choice === "skeleton" ? songVideos[0].id : "skeleton";
       if (songVideos[idx]) return songVideos[idx].id;
@@ -390,9 +406,19 @@ export function App() {
       return next;
     });
   };
+  const chooseView = (idx: 0 | 1 | 2 | null, value: string) => {
+    if (value === "add-video") {
+      addTarget.current = idx;
+      addDialog.current?.showModal();
+    } else if (idx === null) {
+      setSlot1Choice(value);
+    } else {
+      setSlot(idx, value);
+    }
+  };
   const renderSlot = (idx: 0 | 1 | 2) => {
     const choice = resolveSlot(idx);
-    const matchedVideo = songVideos.find((v) => v.id === choice);
+    const matchedVideo = findVideo(choice);
     return (
       <div
         data-slot-box=""
@@ -405,7 +431,7 @@ export function App() {
             <span className="text-mute">画面 {idx + 2}</span>
             <select
               value={choice}
-              onChange={(e) => setSlot(idx, e.target.value)}
+              onChange={(e) => chooseView(idx, e.target.value)}
               aria-label={`画面 ${idx + 2} の表示`}
               className="rounded border border-edge bg-surface px-1.5 py-0.5 text-xs text-fg"
             >
@@ -539,6 +565,13 @@ export function App() {
           ref={playerColumnRef}
           className={`flex flex-col shell:min-h-0 ${isFullscreen ? "h-screen w-screen gap-2 bg-black p-2" : isPopout ? "min-h-0 flex-1 gap-2" : "gap-3"}`}
         >
+          {headerSong && !isPopout && <AddVideo key={storageKey} dialog={addDialog}
+            song={headerSong.id} videos={songVideos} saved={savedVideos}
+            update={(items, selected) => {
+              localStorage.setItem(storageKey, JSON.stringify(items));
+              refreshVideos(n => n + 1);
+              if (selected) chooseView(addTarget.current, selected);
+            }} />}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-divider bg-surface px-2.5 py-1.5 text-xs">
             <div className="flex items-center gap-1">
               <span className="mr-1 text-mute">分割</span>
@@ -699,9 +732,7 @@ export function App() {
                   <span className="text-mute">画面 1</span>
                   <select
                     value={slot1Choice}
-                    onChange={(e) => {
-                      setSlot1Choice(e.target.value);
-                    }}
+                    onChange={(e) => chooseView(null, e.target.value)}
                     aria-label="画面 1 の表示"
                     className="rounded border border-edge bg-surface px-1.5 py-0.5 text-xs text-fg"
                   >
@@ -740,7 +771,7 @@ export function App() {
                   />
                 </div>
                 {slot1Choice !== "main" && (() => {
-                  const matchedVideo = songVideos.find((v) => v.id === slot1Choice);
+                  const matchedVideo = findVideo(slot1Choice);
                   if (matchedVideo) {
                     return (
                       <SyncedAltVideo
