@@ -1,0 +1,220 @@
+{
+  "version": "1.0.0",
+  "groups": [
+    {
+      "id": "muse",
+      "name": "μ's",
+      "series": "ラブライブ！",
+      "members": [
+        { "id": "honoka", "number": 1, "name": "高坂穂乃果", "short_name": "穂乃果", "color": "#f38500" },
+        { "id": "eli", "number": 2, "name": "絢瀬絵里", "short_name": "絵里", "color": "#7aeeff" },
+        { "id": "kotori", "number": 3, "name": "南ことり", "short_name": "ことり", "color": "#cebfbf" },
+        { "id": "umi", "number": 4, "name": "園田海未", "short_name": "海未", "color": "#1769ff" },
+        { "id": "rin", "number": 5, "name": "星空凛", "short_name": "凛", "color": "#fff832" },
+        { "id": "maki", "number": 6, "name": "西木野真姫", "short_name": "真姫", "color": "#ff503e" },
+        { "id": "nozomi", "number": 7, "name": "東條希", "short_name": "希", "color": "#c455f6" },
+        { "id": "hanayo", "number": 8, "name": "小泉花陽", "short_name": "花陽", "color": "#6ae673" },
+        { "id": "nico", "number": 9, "name": "矢澤にこ", "short_name": "にこ", "color": "#ff4f91" }
+      ],
+      "lineups": [
+        {
+          "id": "muse_9",
+          "name": "μ's（9人）",
+          "member_ids": ["honoka", "eli", "kotori", "umi", "rin", "maki", "nozomi", "hanayo", "nico"]
+        }
+      ],
+      "units": [
+        { "id": "printemps", "name": "Printemps", "member_ids": ["honoka", "kotori", "hanayo"] },
+        { "id": "lily_white", "name": "lily white", "member_ids": ["umi", "rin", "nozomi"] },
+        { "id": "bibi", "name": "BiBi", "member_ids": ["eli", "maki", "nico"] }
+      ]
+    },
+    {
+      "id": "aqours",
+      "name": "Aqours",
+      "series": "ラブライブ！サンシャイン!!",
+      "members": [
+        { "id": "chika", "number": 1, "name": "高海千歌", "short_name": "千歌", "color": "#ff9547" },
+        { "id": "riko", "number": 2, "name": "桜内梨子", "short_name": "梨子", "color": "#ff9eac" },
+        { "id": "kanan", "number": 3, "name": "松浦果南", "short_name": "果南", "color": "#27c1b7" },
+        { "id": "dia", "number": 4, "name": "黒澤ダイヤ", "short_name": "ダイヤ", "color": "#db0839" },
+        { "id": "you", "number": 5, "name": "渡辺曜", "short_name": "曜", "color": "#66c0ff" },
+        { "id": "yoshiko", "number": 6, "name": "津島善子", "short_name": "善子", "color": "#c1cad4" },
+        { "id": "hanamaru", "number": 7, "name": "国木田花丸", "short_name": "花丸", "color": "#ffd010" },
+        { "id": "mari", "number": 8, "name": "小原鞠莉", "short_name": "鞠莉", "color": "#c252c6" },
+        { "id": "ruby", "number": 9, "name": "黒澤ルビィ", "short_name": "ルビィ", "color": "#ff6fbe" }
+      ],
+      "lineups": [
+        {
+          "id": "aqours_9",
+          "name": "Aqours（9人）",
+          "member_ids": ["chika", "riko", "kanan", "dia", "you", "yoshiko", "hanamaru", "mari", "ruby"]
+        }
+      ],
+      "units": [
+        { "id": "cyaron", "name": "CYaRon!", "member_ids": ["chika", "you", "ruby"] },
+        { "id": "azalea", "name": "AZALEA", "member_ids": ["kanan", "dia", "hanamaru"] },
+        { "id": "guilty_kiss", "name": "Guilty Kiss", "member_ids": ["riko", "yoshiko", "mari"] }
+      ]
+    },
+    {
+      "id": "nijigasaki",
+      "name": "虹ヶ咲学園スクールアイドル同好会",
+      "series": "ラブライブ！虹ヶ咲学園スクールアイドル同好会",
+      "members": [
+        { "id": "ayumu", "number": 1, "name": "上原歩夢", "short_name": "歩夢", "color": "#ed7d95" },
+        { "id": "kasumi", "number": 2, "name": "中須かすみ", "short_name": "かすみ", "color": "#e7d600" },
+        { "id": "shizuku", "number": 3, "name": "桜坂しずく", "short_name": "しずく", "color": "#01b7ed" },
+        { "id": "karin", "number": 4, "name": "朝香果林", "short_name": "果林", "color": "#485ec6" },
+        { "id": "ai", "number": 5, "name": "宮下愛", "short_name": "愛", "color": "#ff5800" },
+        { "id": "kanata", "number": 6, "name": "近江彼方", "short_name": "彼方", "color": "#a664a0" },
+        { "id": "setsuna", "number": 7, "name": "優木せつ菜", "short_name": "せつ菜", "color": "#d81c2f" },
+        { "id": "emma", "number": 8, "name": "エマ・ヴェルデ", "short_name": "エマ", "color": "#a3cf62" },
+        { "id": "rina", "number": 9, "name": "天王寺璃奈", "short_name": "璃奈", "color": "#ffffff" },
+        { "id": "shioriko", "number": 10, "name": "三船栞子", "short_name": "栞子", "color": "#0f855d" },
+        { "id": "mia", "number": 11, "name": "ミア・テイラー", "short_name": "ミア", "color": "#e9bc12" },
+        { "id": "lanzhu", "number": 12, "name": "鐘嵐珠", "short_name": "嵐珠", "color": "#f15b6d" }
+      ],
+      "lineups": [
+        {
+          "id": "nijigasaki_9",
+          "name": "虹ヶ咲（9人）",
+          "member_ids": ["ayumu", "kasumi", "shizuku", "karin", "ai", "kanata", "setsuna", "emma", "rina"]
+        },
+        {
+          "id": "nijigasaki_10",
+          "name": "虹ヶ咲（10人）",
+          "member_ids": ["ayumu", "kasumi", "shizuku", "karin", "ai", "kanata", "setsuna", "emma", "rina", "shioriko"]
+        },
+        {
+          "id": "nijigasaki_12",
+          "name": "虹ヶ咲（12人）",
+          "member_ids": ["ayumu", "kasumi", "shizuku", "karin", "ai", "kanata", "setsuna", "emma", "rina", "shioriko", "mia", "lanzhu"]
+        }
+      ],
+      "units": [
+        { "id": "azuna", "name": "A・ZU・NA", "member_ids": ["ayumu", "shizuku", "setsuna"] },
+        { "id": "quartz", "name": "QU4RTZ", "member_ids": ["kasumi", "kanata", "emma", "rina"] },
+        { "id": "diverdiva", "name": "DiverDiva", "member_ids": ["karin", "ai"] },
+        { "id": "r3birth", "name": "R3BIRTH", "member_ids": ["shioriko", "mia", "lanzhu"] }
+      ]
+    },
+    {
+      "id": "liella",
+      "name": "Liella!",
+      "series": "ラブライブ！スーパースター!!",
+      "members": [
+        { "id": "kanon", "number": 1, "name": "澁谷かのん", "short_name": "かのん", "color": "#ff7f27" },
+        { "id": "keke", "number": 2, "name": "唐可可", "short_name": "可可", "color": "#a0fff9" },
+        { "id": "chisato", "number": 3, "name": "嵐千砂都", "short_name": "千砂都", "color": "#ff6e90" },
+        { "id": "sumire", "number": 4, "name": "平安名すみれ", "short_name": "すみれ", "color": "#74f466" },
+        { "id": "ren", "number": 5, "name": "葉月恋", "short_name": "恋", "color": "#0000a0" },
+        { "id": "kinako", "number": 6, "name": "桜小路きな子", "short_name": "きな子", "color": "#fff442" },
+        { "id": "mei", "number": 7, "name": "米女メイ", "short_name": "メイ", "color": "#ff3535" },
+        { "id": "shiki", "number": 8, "name": "若菜四季", "short_name": "四季", "color": "#b2ffdd" },
+        { "id": "natsumi", "number": 9, "name": "鬼塚夏美", "short_name": "夏美", "color": "#ff51c4" },
+        { "id": "margarete", "number": 10, "name": "ウィーン・マルガレーテ", "short_name": "マルガレーテ", "color": "#e49dfd" },
+        { "id": "tomari", "number": 11, "name": "鬼塚冬毬", "short_name": "冬毬", "color": "#4cd2e2" }
+      ],
+      "lineups": [
+        {
+          "id": "liella_5",
+          "name": "Liella!（1期・5人）",
+          "member_ids": ["kanon", "keke", "chisato", "sumire", "ren"]
+        },
+        {
+          "id": "liella_9",
+          "name": "Liella!（2期・9人）",
+          "member_ids": ["kanon", "keke", "chisato", "sumire", "ren", "kinako", "mei", "shiki", "natsumi"]
+        },
+        {
+          "id": "liella_11",
+          "name": "Liella!（3期・11人）",
+          "member_ids": ["kanon", "keke", "chisato", "sumire", "ren", "kinako", "mei", "shiki", "natsumi", "margarete", "tomari"]
+        }
+      ],
+      "units": [
+        { "id": "catchu", "name": "CatChu!", "member_ids": ["kanon", "sumire", "mei"] },
+        { "id": "kaleidoscore", "name": "KALEIDOSCORE", "member_ids": ["keke", "ren", "margarete"] },
+        { "id": "5yncri5e", "name": "5yncri5e!", "member_ids": ["chisato", "kinako", "shiki", "natsumi", "tomari"] }
+      ]
+    },
+    {
+      "id": "hasunosora",
+      "name": "蓮ノ空女学院スクールアイドルクラブ",
+      "series": "Link！Like！ラブライブ！",
+      "members": [
+        { "id": "kaho", "number": 1, "name": "日野下花帆", "short_name": "花帆", "color": "#f8b500" },
+        { "id": "sayaka", "number": 2, "name": "村野さやか", "short_name": "さやか", "color": "#5383c3" },
+        { "id": "kozue", "number": 3, "name": "乙宗梢", "short_name": "梢", "color": "#68be8d" },
+        { "id": "tsuzuri", "number": 4, "name": "夕霧綴理", "short_name": "綴理", "color": "#ba2636" },
+        { "id": "rurino", "number": 5, "name": "大沢瑠璃乃", "short_name": "瑠璃乃", "color": "#f47983" },
+        { "id": "megumi", "number": 6, "name": "藤島慈", "short_name": "慈", "color": "#f8aba6" },
+        { "id": "ginko", "number": 7, "name": "百生吟子", "short_name": "吟子", "color": "#a2d7dd" },
+        { "id": "kosuzu", "number": 8, "name": "徒町小鈴", "short_name": "小鈴", "color": "#fad764" },
+        { "id": "hime", "number": 9, "name": "安養寺姫芽", "short_name": "姫芽", "color": "#9d8de2" },
+        { "id": "ceras", "number": 10, "name": "セラス 柳田 リリエンフェルト", "short_name": "セラス", "color": "#f56455" },
+        { "id": "izumi", "number": 11, "name": "桂城泉", "short_name": "泉", "color": "#1ebecd" }
+      ],
+      "lineups": [
+        {
+          "id": "hasunosora_103",
+          "name": "蓮ノ空（103期・6人）",
+          "member_ids": ["kaho", "sayaka", "kozue", "tsuzuri", "rurino", "megumi"]
+        },
+        {
+          "id": "hasunosora_104",
+          "name": "蓮ノ空（104期・9人）",
+          "member_ids": ["kaho", "sayaka", "kozue", "tsuzuri", "rurino", "megumi", "ginko", "kosuzu", "hime"]
+        },
+        {
+          "id": "hasunosora_105",
+          "name": "蓮ノ空（105期・8人）",
+          "member_ids": ["kaho", "sayaka", "rurino", "ginko", "kosuzu", "hime", "ceras", "izumi"]
+        },
+        {
+          "id": "hasunosora_all",
+          "name": "蓮ノ空（全員・11人）",
+          "member_ids": ["kaho", "sayaka", "kozue", "tsuzuri", "rurino", "megumi", "ginko", "kosuzu", "hime", "ceras", "izumi"]
+        }
+      ],
+      "units": [
+        { "id": "cerise_bouquet_103", "name": "スリーズブーケ（103期）", "member_ids": ["kaho", "kozue"] },
+        { "id": "cerise_bouquet_104", "name": "スリーズブーケ（104期）", "member_ids": ["kaho", "kozue", "ginko"] },
+        { "id": "cerise_bouquet_105", "name": "スリーズブーケ（105期）", "member_ids": ["kaho", "ginko"] },
+        { "id": "dollchestra_103", "name": "DOLLCHESTRA（103期）", "member_ids": ["sayaka", "tsuzuri"] },
+        { "id": "dollchestra_104", "name": "DOLLCHESTRA（104期）", "member_ids": ["sayaka", "tsuzuri", "kosuzu"] },
+        { "id": "dollchestra_105", "name": "DOLLCHESTRA（105期）", "member_ids": ["sayaka", "kosuzu"] },
+        { "id": "miracra_park_103", "name": "みらくらぱーく！（103期）", "member_ids": ["rurino", "megumi"] },
+        { "id": "miracra_park_104", "name": "みらくらぱーく！（104期）", "member_ids": ["rurino", "megumi", "hime"] },
+        { "id": "miracra_park_105", "name": "みらくらぱーく！（105期）", "member_ids": ["rurino", "hime"] },
+        { "id": "edel_note", "name": "Edel Note", "member_ids": ["ceras", "izumi"] }
+      ]
+    },
+    {
+      "id": "ikizulive",
+      "name": "いきづらい部！",
+      "series": "イキヅライブ！ LOVELIVE! BLUEBIRD",
+      "members": [
+        { "id": "polka", "number": 1, "name": "高橋ポルカ", "short_name": "ポルカ", "color": "#fae264" },
+        { "id": "mai", "number": 2, "name": "麻布麻衣", "short_name": "麻衣", "color": "#019fe0" },
+        { "id": "akira", "number": 3, "name": "五桐玲", "short_name": "玲", "color": "#bdefac" },
+        { "id": "hanabi", "number": 4, "name": "駒形花火", "short_name": "花火", "color": "#fe211f" },
+        { "id": "miracle", "number": 5, "name": "金澤奇跡", "short_name": "奇跡", "color": "#feb7f1" },
+        { "id": "noriko", "number": 6, "name": "調布のりこ", "short_name": "のりこ", "color": "#cc96ff" },
+        { "id": "yukuri", "number": 7, "name": "春宮ゆくり", "short_name": "ゆくり", "color": "#b1f9fe" },
+        { "id": "aurora", "number": 8, "name": "此花輝夜", "short_name": "輝夜", "color": "#fe589e" },
+        { "id": "midori", "number": 9, "name": "山田真緑", "short_name": "真緑", "color": "#18b300" },
+        { "id": "shion", "number": 10, "name": "佐々木翔音", "short_name": "翔音", "color": "#ffffff" }
+      ],
+      "lineups": [
+        {
+          "id": "ikizulive_10",
+          "name": "いきづらい部！（10人）",
+          "member_ids": ["polka", "mai", "akira", "hanabi", "miracle", "noriko", "yukuri", "aurora", "midori", "shion"]
+        }
+      ],
+      "units": []
+    }
+  ]
+}
