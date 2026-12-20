@@ -7,13 +7,37 @@ import type {
   Vec3,
 } from "@shared/schema/formation.ts";
 
+export interface SongVideoSource {
+  id: string;
+  label: string;
+  youtubeId: string;
+  offsetSec?: number;
+  clipStartSec?: number;
+  clipEndSec?: number;
+  trackingFile?: string;
+}
+
+export function videoClipTime(source: SongVideoSource, time: number, offset = source.offsetSec ?? 0) {
+  const start = source.clipStartSec ?? 0;
+  const end = source.clipEndSec ?? Infinity;
+  const target = time + offset;
+  return {
+    seconds: Math.max(start, Math.min(target, end)),
+    active: target >= start && target < end,
+    wait: Math.max(0, Math.ceil(start - target)),
+  };
+}
+
 export interface SongManifestEntry {
   id: string;
   youtubeId: string;
   title: string;
   artist: string;
   durationSec: number;
+  trimStartSec?: number;
+  trimEndSec?: number;
   file: string;
+  videos?: SongVideoSource[];
 }
 
 export interface CompactTrack {
@@ -51,6 +75,21 @@ const KEYPOINT_COUNT = 17;
 
 export function baseUrl(path: string): string {
   return `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
+}
+
+export function songPath(id: string): string {
+  return baseUrl(`songs/${encodeURIComponent(id)}/`);
+}
+
+export function readSongIdFromUrl(url: Pick<URL, "pathname" | "hash" | "search">): string | null {
+  const hash = /^#\/(?:songs\/)?([^/?#]+)/.exec(url.hash)?.[1];
+  const path = /\/songs\/([^/]+)\/?$/.exec(url.pathname)?.[1];
+  try {
+    return hash ? decodeURIComponent(hash) : new URLSearchParams(url.search).get("song")
+      || (path ? decodeURIComponent(path) : null);
+  } catch {
+    return null;
+  }
 }
 
 export function isCompactSong(value: unknown): value is CompactSong {
@@ -238,10 +277,43 @@ export async function fetchManifest(): Promise<SongManifestEntry[]> {
   return (await res.json()) as SongManifestEntry[];
 }
 
+export function trimPractice(doc: FormationDocument, end = doc.video.duration_sec, start = 0): FormationDocument {
+  end = Math.min(end, doc.video.duration_sec);
+  if (end <= start || (!start && end === doc.video.duration_sec)) return doc;
+  const duration = Number((end - start).toFixed(6));
+  const inside = (t: number) => t >= start && t < end;
+  const shift = (t: number) => Math.max(0, Math.min(end, t) - start);
+  const frames = doc.frames.filter(f => f.t >= start && f.t <= end)
+    .map((f, frame_idx) => ({ ...f, frame_idx, t: shift(f.t) }));
+  const audio = doc.audio;
+  const beats = audio.beats.filter(inside).map(shift);
+  const downbeats = audio.downbeats?.filter(inside).map(shift);
+  const clip = <T extends { start_sec: number; end_sec: number }>(items: T[]) =>
+    items.filter(b => b.start_sec < end && b.end_sec > start)
+      .map(b => ({ ...b, start_sec: shift(b.start_sec), end_sec: shift(b.end_sec) }));
+  return {
+    ...doc,
+    video: { ...doc.video, duration_sec: duration, frame_count: frames.length },
+    frames,
+    audio: {
+      ...audio,
+      beats,
+      downbeat_offset_sec: shift(audio.downbeat_offset_sec),
+      beat_positions: audio.beat_positions?.filter((_, i) => inside(audio.beats[i])),
+      downbeats,
+      rms_30hz: audio.rms_30hz?.slice(Math.round(start * 30), Math.ceil(end * 30)),
+      segments: audio.segments?.filter(s => s.start < end && s.end > start)
+        .map(s => ({ ...s, start: shift(s.start), end: shift(s.end) })),
+      bars_8count: clip(audio.bars_8count),
+      formations: clip(audio.formations),
+    },
+  };
+}
+
 export async function fetchSong(entry: SongManifestEntry): Promise<FormationDocument> {
   const res = await fetch(baseUrl(entry.file));
   if (!res.ok) throw new Error(`song ${res.status}`);
   const parsed: unknown = await res.json();
   if (!isCompactSong(parsed)) throw new Error("unsupported song format");
-  return expandCompactSong(parsed);
+  return trimPractice(expandCompactSong(parsed), entry.trimEndSec, entry.trimStartSec);
 }

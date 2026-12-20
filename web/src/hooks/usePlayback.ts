@@ -33,7 +33,13 @@ function readInitialMuted(): boolean {
   }
 }
 
-export function usePlayback(audio: AudioGrid, docDuration: number, locked = false) {
+export function playbackDuration(docDuration: number, mediaDuration: number, trimEndSec?: number) {
+  return trimEndSec && trimEndSec > 0
+    ? Math.min(trimEndSec, docDuration || trimEndSec)
+    : Math.max(docDuration, mediaDuration, 0.1);
+}
+
+export function usePlayback(audio: AudioGrid, docDuration: number, locked = false, trimEndSec?: number) {
   const [clock, setClock] = useState<VideoClock | null>(null);
   const [mediaDuration, setMediaDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -53,7 +59,8 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
   const prevPlayTimeRef = useRef(0);
   const lastSeekStampRef = useRef(0);
 
-  const duration = Math.max(docDuration, mediaDuration, 0.1);
+  const duration = playbackDuration(docDuration, mediaDuration, trimEndSec);
+  const stopAt = docDuration > 0 ? Math.min(docDuration, duration) : duration;
 
   const clockHandlers = useMemo<Omit<VideoClockHandlers, "onError">>(
     () => ({
@@ -100,6 +107,12 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
         if (activeLoop && t >= activeLoop.end) {
           clock.seek(activeLoop.start);
           setCurrentTime(activeLoop.start);
+        } else if (t >= stopAt) {
+          clock.pause();
+          clock.seek(stopAt);
+          setCurrentTime(stopAt);
+          setIsPlaying(false);
+          return;
         } else {
           setCurrentTime(t);
         }
@@ -123,7 +136,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     };
     rafId = requestAnimationFrame(tickDemo);
     return () => cancelAnimationFrame(rafId);
-  }, [clock, duration, isPlaying, playbackRate]);
+  }, [clock, duration, isPlaying, playbackRate, stopAt]);
 
   useEffect(() => {
     if (!isPlaying) {
@@ -157,7 +170,12 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
         clock.pause();
         setIsPlaying(false);
       } else {
-        prevPlayTimeRef.current = currentTime - 1e-4;
+        const restart = currentTime >= stopAt;
+        if (restart) {
+          clock.seek(0);
+          setCurrentTime(0);
+        }
+        prevPlayTimeRef.current = (restart ? 0 : currentTime) - 1e-4;
         clock.play();
         setIsPlaying(true);
       }
@@ -167,7 +185,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
       if (!prev) lastSeekStampRef.current = performance.now();
       return !prev;
     });
-  }, [clock, currentTime, isPlaying, metronomeEnabled]);
+  }, [clock, currentTime, isPlaying, metronomeEnabled, stopAt]);
 
   const toggleMute = useCallback(() => setMuted((prev) => !prev), []);
 
@@ -275,7 +293,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     setIsPlaying(playing);
   }, []);
 
-  const getTime = useCallback(() => clockRef.current?.now() ?? 0, []);
+  const getTime = useCallback(() => Math.min(duration, clockRef.current?.now() ?? 0), [duration]);
 
   return {
     clock,

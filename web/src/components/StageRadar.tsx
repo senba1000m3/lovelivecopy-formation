@@ -1,3 +1,4 @@
+import { labelAt, type LabelBox, drawLabels, type MemberLabel } from "../lib/memberLabels";
 import { useEffect, useRef } from "react";
 import type {
   DancerObservation,
@@ -49,6 +50,7 @@ export function StageRadar({
 }: StageRadarProps) {
   const dancers = loading ? NO_DANCERS : observedDancers;
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const labelBoxes = useRef<LabelBox[]>([]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitNodesRef = useRef<HitNode[]>([]);
 
@@ -177,6 +179,7 @@ export function StageRadar({
       }
 
       const hitNodes: HitNode[] = [];
+      const labels: MemberLabel[] = [];
 
       const sortedDancers = dancers
         .filter((d) => d.visible !== false)
@@ -243,26 +246,17 @@ export function StageRadar({
         ctx.textBaseline = "middle";
         ctx.fillText(numText, px, py + 0.5);
 
-        const label = member ? member.short_name : `#${dancer.track_id}`;
-        ctx.font = font(600, 12);
-        const labelW = ctx.measureText(label).width + 10;
-        const labelH = 18;
-        const labelX = px - labelW / 2;
-        const labelY = py + radius + 4;
-
-        ctx.fillStyle = withAlpha(token("--color-ink"), 0.8);
-        ctx.beginPath();
-        ctx.roundRect(labelX, labelY, labelW, labelH, 4);
-        ctx.fill();
-
-        ctx.fillStyle = isSelected ? token("--color-fg") : color;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label, px, labelY + labelH / 2 + 0.5);
-
+        labels.push({
+          trackId: dancer.track_id, x: px, y: py + radius, color,
+          text: (member?.short_name ?? `#${dancer.track_id}`) + (dancer.occluded ? "（推定）" : ""),
+          estimated: Boolean(dancer.occluded), dimmed: isDimmed, selected: isSelected,
+        });
         ctx.restore();
       }
 
+      labelBoxes.current = drawLabels(ctx, labels,
+        { x: 3, y: 3, w: rect.width - 6, h: rect.height - 6 }, false,
+        hitNodes.map(n => ({ x: n.px - 12, y: n.py - 12, w: 24, h: 24 })));
       hitNodesRef.current = hitNodes;
     };
 
@@ -288,6 +282,11 @@ export function StageRadar({
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
+    const labelTrack = labelAt(labelBoxes.current, x, y);
+    if (labelTrack !== undefined) {
+      onSelectTrack(labelTrack);
+      return;
+    }
     let closestTrack: number | null = null;
     let closestDist = 26;
     for (const node of hitNodesRef.current) {

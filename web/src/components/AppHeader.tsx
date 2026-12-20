@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileJson, FlaskConical, FolderOpen, Upload } from "lucide-react";
-import type { SongManifestEntry } from "../lib/songLoader";
+import { Check, Link2, Download, FileJson, FlaskConical, FolderOpen, Upload } from "lucide-react";
+import { songPath, type SongManifestEntry } from "../lib/songLoader";
 
 interface AppHeaderProps {
   title: string;
@@ -12,6 +12,33 @@ interface AppHeaderProps {
   onLoadJson: () => void;
   onDemo: () => void;
   onDownload: () => void;
+}
+
+function CopySongLink({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const copy = async () => {
+    const url = new URL(songPath(id), window.location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      window.prompt("曲のリンクをコピーしてください", url);
+    }
+  };
+  const Icon = copied ? Check : Link2;
+  return (
+    <button type="button" className="btn btn-quiet gap-1.5 px-2 text-xs" onClick={copy}
+      title="この曲のリンクをコピー" aria-label="この曲のリンクをコピー">
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      <span aria-live="polite">{copied ? "コピーしました" : "共有"}</span>
+    </button>
+  );
 }
 
 export function AppHeader({
@@ -26,6 +53,16 @@ export function AppHeader({
   onDownload,
 }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [group, setGroup] = useState("");
+  const groups = [...new Set(songs.map(song => song.artist).filter(Boolean))];
+  const choices = group ? songs.filter(song => song.artist === group) : songs;
+  const selected = choices.some(song => song.id === songId) ? songId : "";
+
+  // Keep browser navigation and shared links in sync with an active filter.
+  useEffect(() => {
+    const active = songs.find(song => song.id === songId);
+    if (active) setGroup(previous => previous ? active.artist : "");
+  }, [songId, songs]);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
@@ -62,20 +99,34 @@ export function AppHeader({
       </div>
 
       {songs.length > 0 && (
-        <select
-          value={songId ?? ""}
-          onChange={(e) => onSelectSong(e.target.value)}
-          aria-label="Song"
-          className="btn btn-secondary order-last w-full min-w-0 bg-ink px-2 text-left sm:order-none sm:w-auto sm:max-w-xs"
-        >
-          {songId === null && <option value="">Choose song</option>}
-          {songs.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>
+        <div className="order-last flex w-full min-w-0 items-center gap-2 lg:order-none lg:w-auto">
+          <select
+            value={group}
+            onChange={e => setGroup(e.target.value)}
+            aria-label="グループ"
+            title="グループで絞り込む"
+            className="btn btn-secondary min-w-0 max-w-[42%] bg-ink px-2 text-left lg:max-w-44"
+          >
+            <option value="">すべてのグループ</option>
+            {groups.map(artist => (
+              <option key={artist} value={artist}>{artist}</option>
+            ))}
+          </select>
+          <select
+            value={selected ?? ""}
+            onChange={e => onSelectSong(e.target.value)}
+            aria-label="楽曲"
+            className="btn btn-secondary min-w-0 flex-1 bg-ink px-2 text-left lg:w-auto lg:max-w-xs lg:flex-none"
+          >
+            {!selected && <option value="" disabled>楽曲を選択</option>}
+            {choices.map(song => (
+              <option key={song.id} value={song.id}>{song.title}</option>
+            ))}
+          </select>
+        </div>
       )}
+
+      {songId && <CopySongLink key={songId} id={songId} />}
 
       <div ref={menuRef} className="relative shrink-0">
         <button

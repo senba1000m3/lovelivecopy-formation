@@ -4,6 +4,8 @@ import { createDemoFormationDocument } from "../lib/demoFormation";
 import { applyTrackAssignment, debounceOcclusion } from "../lib/formationLookup";
 import {
   expandCompactSong,
+  readSongIdFromUrl,
+  songPath,
   fetchManifest,
   fetchSong,
   isCompactSong,
@@ -57,7 +59,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
   }, []);
 
   const selectSong = useCallback(
-    async (entry: SongManifestEntry) => {
+    async (entry: SongManifestEntry, replace = false) => {
       const token = ++loadTokenRef.current;
       setLoading(true);
       setPendingSongId(entry.id);
@@ -69,6 +71,11 @@ export function useFormationSource(callbacks: SourceCallbacks) {
         setDoc(loaded);
         setOrigin("song");
         setSongId(entry.id);
+        const path = songPath(entry.id);
+        if (window.location.pathname !== path || window.location.hash || window.location.search) {
+          window.history[replace ? "replaceState" : "pushState"](null, "", path);
+        }
+        document.title = `${entry.title} / ${entry.artist} | Formation Studio`;
         setVideoSource({ kind: "youtube", id: entry.youtubeId });
         callbacksRef.current.onDocumentReplaced("song");
       } catch (err) {
@@ -93,8 +100,11 @@ export function useFormationSource(callbacks: SourceCallbacks) {
       .then((manifest) => {
         if (cancelled) return;
         setSongs(manifest);
-        if (manifest.length > 0) void selectSong(manifest[0]);
-        else {
+        if (manifest.length > 0) {
+          const urlId = readSongIdFromUrl(window.location);
+          const initial = (urlId && manifest.find((s) => s.id === urlId)) || manifest[0];
+          void selectSong(initial, true);
+        } else {
           setLoading(false);
           callbacksRef.current.onDocumentReplaced("demo");
         }
@@ -109,6 +119,16 @@ export function useFormationSource(callbacks: SourceCallbacks) {
       releaseBlob();
     };
   }, [releaseBlob, selectSong]);
+
+  useEffect(() => {
+    const navigate = () => {
+      const id = readSongIdFromUrl(window.location);
+      const entry = songs.find(song => song.id === id);
+      if (entry) void selectSong(entry, true);
+    };
+    window.addEventListener("popstate", navigate);
+    return () => window.removeEventListener("popstate", navigate);
+  }, [songs, selectSong]);
 
   const pickVideoFile = useCallback(
     (file: File) => {

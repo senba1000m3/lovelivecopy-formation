@@ -219,6 +219,16 @@ export async function createYouTubeClock({
   };
 }
 
+export function practiceClock(clock: VideoClock, start: number): VideoClock {
+  if (!start) return clock;
+  return {
+    ...clock,
+    now: () => Math.max(0, clock.now() - start),
+    duration: () => Math.max(0, clock.duration() - start),
+    seek: (t) => clock.seek(start + t),
+  };
+}
+
 export function createFileClock(
   video: HTMLVideoElement,
   handlers: VideoClockHandlers,

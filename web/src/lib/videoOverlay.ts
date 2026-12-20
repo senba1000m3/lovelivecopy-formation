@@ -1,8 +1,10 @@
+import { drawLabels, type MemberLabel } from "./memberLabels";
 import {
   COCO_SKELETON_EDGES,
   type DancerObservation,
   type FormationDocument,
   type Member,
+  type Vec2,
 } from "@shared/schema/formation.ts";
 import { resolveMemberId } from "./formationLookup";
 import { font, token, withAlpha } from "./theme";
@@ -27,6 +29,8 @@ export interface OverlayState {
   memberById: Map<string, Member>;
   focusMemberId: string | null;
   selectedTrackId: number | null;
+  estimates?: Map<number, (Vec2 | null)[]>;
+  skeletonScale?: number;
 }
 
 export function computeContainRect(
@@ -78,13 +82,23 @@ export function drawOverlay(
   ctx: CanvasRenderingContext2D,
   geometry: OverlayGeometry,
   state: OverlayState,
-): void {
-  const { doc, dancers, memberById, focusMemberId, selectedTrackId } = state;
+  viewport = geometry.fit,
+) {
+  const { doc, dancers, memberById, focusMemberId, selectedTrackId, skeletonScale = 1 } = state;
   const { fit } = geometry;
+  const x = Math.max(fit.x, viewport.x) + 3;
+  const y = Math.max(fit.y, viewport.y) + 3;
+  const bounds = {
+    x, y,
+    w: Math.min(fit.x + fit.w, viewport.x + viewport.w) - x - 3,
+    h: Math.min(fit.y + fit.h, viewport.y + viewport.h) - y - 3,
+  };
+  if (bounds.w < 20 || bounds.h < 18) return [];
+  const labels: MemberLabel[] = [];
   const map = makeMapper(geometry);
 
   for (const dancer of dancers) {
-    if (dancer.visible === false || dancer.occluded) continue;
+    if (dancer.visible === false) continue;
     const memberId = resolveMemberId(dancer, doc.track_member_map);
     const member = memberId ? memberById.get(memberId) : undefined;
     const color = member?.color ?? token("--color-mute");
@@ -92,12 +106,47 @@ export function drawOverlay(
     const isDimmed = focusMemberId !== null && !isFocused;
     const isSelected = selectedTrackId === dancer.track_id;
 
+    const [x1, y1, x2, y2] = dancer.bbox;
+    const cx = map.x((x1 + x2) / 2);
+    const estimate = dancer.occluded ? state.estimates?.get(dancer.track_id) : undefined;
+    const head = estimate?.[0];
+    const cy = map.y(head ? Math.min(y1, head[1] - 8) : y1);
+    if (cx >= x - 3 && cx <= x + bounds.w + 3 && map.y(y2) >= y && cy <= y + bounds.h) {
+      labels.push({
+        trackId: dancer.track_id, x: cx, y: Math.max(y, cy), color,
+        text: (member?.short_name ?? `#${dancer.track_id}`) + (dancer.occluded ? "（推定）" : ""),
+        estimated: Boolean(dancer.occluded), dimmed: isDimmed, selected: isSelected,
+      });
+    }
+    if (dancer.occluded) {
+      if (!estimate) continue;
+      ctx.save();
+      ctx.globalAlpha = isDimmed ? 0.13 : isFocused || isSelected ? 1 : 0.78;
+      ctx.setLineDash([4, 3]);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (const [a, b] of COCO_SKELETON_EDGES) {
+        const p = estimate[a], q = estimate[b];
+        if (!p || !q) continue;
+        ctx.moveTo(map.x(p[0]), map.y(p[1]));
+        ctx.lineTo(map.x(q[0]), map.y(q[1]));
+      }
+      ctx.lineWidth = (isFocused ? 4 : 3.5) * skeletonScale;
+      ctx.strokeStyle = "rgba(255,255,255,0.65)";
+      ctx.stroke();
+      ctx.lineWidth = Math.max(0.5, ctx.lineWidth - 1.5 * skeletonScale);
+      ctx.strokeStyle = color;
+      ctx.stroke();
+      ctx.restore();
+      continue;
+    }
+
     ctx.save();
     ctx.globalAlpha = isDimmed ? 0.18 : isFocused ? 1 : 0.9;
 
     if (dancer.keypoints.length >= 17) {
       ctx.strokeStyle = color;
-      ctx.lineWidth = isFocused ? 2.6 : 1.7;
+      ctx.lineWidth = (isFocused ? 2.6 : 1.7) * skeletonScale;
       ctx.lineCap = "round";
       for (const [aIdx, bIdx] of COCO_SKELETON_EDGES) {
         const kpA = dancer.keypoints[aIdx];
@@ -157,32 +206,8 @@ export function drawOverlay(
       }
     }
 
-    const [x1, y1, x2] = dancer.bbox;
-    const bx = geometry.mirror ? map.x(x2) : map.x(x1);
-    const bw = Math.abs(map.x(x2) - map.x(x1));
-    const by = map.y(y1);
-
-    const label = member ? member.short_name : `#${dancer.track_id}`;
-    ctx.font = font(500, 12);
-    const pillW = ctx.measureText(label).width + 12;
-    const pillH = 18;
-    const pillX = bx + bw / 2 - pillW / 2;
-    const pillY = Math.max(fit.y + 4, by - pillH - 4);
-
-    ctx.fillStyle = withAlpha(token("--color-ink"), 0.78);
-    ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, 9);
-    ctx.fill();
-    if (isSelected) {
-      ctx.strokeStyle = token("--color-fg");
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = color;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
     ctx.restore();
   }
+  const heads = labels.map(l => ({ x: l.x - 10, y: l.y, w: 20, h: 22 }));
+  return drawLabels(ctx, labels, bounds, true, heads);
 }
