@@ -1,6 +1,6 @@
 import { unlockVideos } from "./lib/unlockVideos";
 import { AddVideo } from "./components/AddVideo";
-import { ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, Square } from "lucide-react";
+import { Lock, LockOpen, ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, Square } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { buildCropPath } from "./lib/cropPath";
 import { AppHeader } from "./components/AppHeader";
@@ -431,6 +431,43 @@ export function App() {
       setSlot(idx, value);
     }
   };
+  const renderViewSelector = (idx: 0 | 1 | 2 | null, choice: string) => {
+    const locked = lockedVideos.length > 0;
+    const protectedSong = locked || originalVideos.some(v => v.locked === false);
+    const action = locked ? "映像のロックを解除" : "映像を再ロック";
+    const Icon = locked ? Lock : LockOpen;
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        {protectedSong && (
+          <button type="button" className="shrink-0 rounded p-1 text-soft hover:bg-surface hover:text-fg"
+            aria-label={action} title={action} disabled={source.loading}
+            onClick={() => {
+              if (locked) {
+                chooseView(idx, `locked:${lockedVideos[0].id}`);
+                return;
+              }
+              const songs = source.songs.map(song => ({
+                ...song,
+                videos: song.videos?.map(video => video.locked === false
+                  ? { ...video, locked: true, mediaUrl: undefined } : video),
+              }));
+              const entry = songs.find(song => song.id === headerSong?.id);
+              if (entry) {
+                source.setSongs(songs);
+                void source.selectSong(entry, true);
+              }
+            }}>
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        )}
+        <select value={choice} onChange={e => chooseView(idx, e.target.value)}
+          aria-label={`画面 ${idx === null ? 1 : idx + 2} の表示`}
+          className="min-w-0 rounded border border-edge bg-surface px-1.5 py-0.5 text-xs text-fg">
+          {renderSlotOptions(idx === null)}
+        </select>
+      </div>
+    );
+  };
   const renderSlot = (idx: 0 | 1 | 2) => {
     const choice = resolveSlot(idx);
     const matchedVideo = findVideo(choice);
@@ -444,14 +481,7 @@ export function App() {
         {!hideSlotHeaders && (
           <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
             <span className="text-mute">画面 {idx + 2}</span>
-            <select
-              value={choice}
-              onChange={(e) => chooseView(idx, e.target.value)}
-              aria-label={`画面 ${idx + 2} の表示`}
-              className="rounded border border-edge bg-surface px-1.5 py-0.5 text-xs text-fg"
-            >
-              {renderSlotOptions(false)}
-            </select>
+            {renderViewSelector(idx, choice)}
           </div>
         )}
         <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
@@ -518,7 +548,7 @@ export function App() {
         ref={videoInputRef}
         type="file"
         accept="video/mp4,video/*"
-        onChange={onFile(source.pickVideoFile)}
+        onChange={onFile(file => { source.pickVideoFile(file); setSlot1Choice("main"); })}
         className="hidden"
       />
       <input
@@ -778,14 +808,7 @@ export function App() {
               {!hideSlotHeaders && (
                 <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
                   <span className="text-mute">画面 1</span>
-                  <select
-                    value={slot1Choice}
-                    onChange={(e) => chooseView(null, e.target.value)}
-                    aria-label="画面 1 の表示"
-                    className="rounded border border-edge bg-surface px-1.5 py-0.5 text-xs text-fg"
-                  >
-                    {renderSlotOptions(true)}
-                  </select>
+                  {renderViewSelector(null, slot1Choice)}
                 </div>
               )}
               <div className={splitMode === 1 ? "relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-black shell:[container-type:size]" : "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"}>

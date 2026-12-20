@@ -97,7 +97,7 @@ export function AppHeader({
   }, [menuOpen]);
 
   const items = [
-    { label: "Load .mp4", icon: Upload, run: onLoadVideo },
+    { label: "動画を開く（MP4）", icon: Upload, run: onLoadVideo },
     { label: "Load .json", icon: FileJson, run: onLoadJson },
     { label: "Demo", icon: FlaskConical, run: onDemo },
     { label: "Download formation.json", icon: Download, run: onDownload },
@@ -161,7 +161,7 @@ export function AppHeader({
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-expanded={menuOpen}
-          aria-label="Files and export"
+          aria-label="ファイルと書き出し" title="ファイルと書き出し"
           className="btn btn-quiet px-0"
         >
           <FolderOpen className="h-4 w-4" aria-hidden="true" />
