@@ -23,6 +23,8 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
   const [clock, setClock] = useState<VideoClock | null>(null);
   const [failed, setFailed] = useState(false);
   const lastSeek = useRef(-Infinity);
+  const previousTarget = useRef<number | null>(null);
+  const driftSince = useRef<number | null>(null);
   const { seconds: targetT, active, wait } = videoClipTime(source, currentTime, offsetSec);
   const shouldPlay = active && playing;
   const localSrc = source.mediaUrl ?? (source.localUrl
@@ -72,6 +74,11 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
   }, [source.youtubeId, localSrc]);
 
   useEffect(() => {
+    const now = performance.now();
+    const previous = previousTarget.current;
+    previousTarget.current = targetT;
+    const timelineJump = previous === null || targetT < previous - 0.1 || targetT > previous + 0.35;
+    const immediate = !shouldPlay || timelineJump;
     if (localSrc && videoRef.current) {
       const v = videoRef.current;
       const error = targetT - v.currentTime;
@@ -79,21 +86,26 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
       const correction = shouldPlay && !jump ? Math.max(-0.05, Math.min(0.05, error * 0.7)) : 0;
       const speed = rate * (1 + correction);
       if (Math.abs(v.playbackRate - speed) > 0.003) v.playbackRate = speed;
-      if (jump) {
+      if (jump && (immediate || (!v.seeking && now - lastSeek.current > 1000))) {
         v.currentTime = targetT;
+        lastSeek.current = now;
       }
       if (shouldPlay && v.paused) void v.play().catch(() => {});
       else if (!shouldPlay && !v.paused) v.pause();
       return;
     }
     if (!clock || !active) return;
-    const now = performance.now();
     const drift = Math.abs(clock.now() - targetT);
-    if (drift > (shouldPlay ? 0.15 : 0.05) &&
-        (!shouldPlay || now - lastSeek.current > 1500 || drift > 2)) {
-      clock.seek(targetT);
-      lastSeek.current = now;
+    if (drift <= (shouldPlay ? 0.15 : 0.05)) {
+      driftSince.current = null;
+      return;
     }
+    // Give the iframe time to report playback after buffering or seeking.
+    driftSince.current ??= now;
+    if (!immediate && (now - lastSeek.current < 1500 || now - driftSince.current < 350)) return;
+    clock.seek(targetT);
+    lastSeek.current = now;
+    driftSince.current = null;
   }, [clock, localSrc, targetT, active, shouldPlay, rate]);
 
   useEffect(() => {
