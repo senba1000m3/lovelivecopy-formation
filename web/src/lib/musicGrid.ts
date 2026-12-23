@@ -276,7 +276,7 @@ export function getMusicGridState(
   };
 }
 
-export const LOOP_COUNTS = [8, 16, 24, 32] as const;
+export const LOOP_COUNTS = [8, 16, 24, 32, 64] as const;
 export type LoopCount = (typeof LOOP_COUNTS)[number];
 
 export function getCountLoopRange(

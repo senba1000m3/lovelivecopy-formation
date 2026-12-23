@@ -14,6 +14,7 @@ export interface TrackingOptions {
   showOverlay: boolean;
   motionEnabled?: boolean;
   follow: boolean;
+  skeletonOpacity?: number;
   skeletonScale?: number;
   silhouetteMode?: boolean;
   backShade?: boolean;

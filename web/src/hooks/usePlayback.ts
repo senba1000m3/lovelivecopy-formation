@@ -5,6 +5,7 @@ import { MetronomeEngine } from "../lib/metronome";
 import {
   getCurrentSegment,
   getCountLoopRange,
+  LOOP_COUNTS,
   type LoopCount,
   type LoopRange,
 } from "../lib/musicGrid";
@@ -12,7 +13,42 @@ import type { VideoClock, VideoClockHandlers } from "../lib/videoClock";
 
 const VOLUME_STORAGE_KEY = "ikizulive:volume";
 const MUTED_STORAGE_KEY = "ikizulive:muted";
+const RATE_STORAGE_KEY = "ikizulive:rate";
+const LOOP_COUNT_STORAGE_KEY = "ikizulive:loopCount";
+const METRONOME_VOLUME_STORAGE_KEY = "ikizulive:metronomeVolume";
 const DEFAULT_VOLUME = 0.35;
+const DEFAULT_METRONOME_VOLUME = 0.6;
+
+function readInitialMetronomeVolume(): number {
+  try {
+    const raw = localStorage.getItem(METRONOME_VOLUME_STORAGE_KEY);
+    if (raw === null) return DEFAULT_METRONOME_VOLUME;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 1) return parsed;
+  } catch {
+  }
+  return DEFAULT_METRONOME_VOLUME;
+}
+
+function readInitialRate(): number {
+  try {
+    const raw = localStorage.getItem(RATE_STORAGE_KEY);
+    if (raw === null) return 1;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= 0.25 && parsed <= 2) return parsed;
+  } catch {
+  }
+  return 1;
+}
+
+function readInitialLoopCount(): LoopCount {
+  try {
+    const raw = Number(localStorage.getItem(LOOP_COUNT_STORAGE_KEY));
+    if (LOOP_COUNTS.includes(raw as LoopCount)) return raw as LoopCount;
+  } catch {
+  }
+  return 8;
+}
 
 function readInitialVolume(): number {
   try {
@@ -44,13 +80,14 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
   const [mediaDuration, setMediaDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
-  const [playbackRate, setPlaybackRate] = useState(1);
+  const [playbackRate, setPlaybackRate] = useState(readInitialRate);
   const [volume, setVolume] = useState(readInitialVolume);
   const [muted, setMuted] = useState(readInitialMuted);
   const [loopMode, setLoopMode] = useState<LoopMode>("none");
-  const [loopCount, setLoopCount] = useState<LoopCount>(8);
+  const [loopCount, setLoopCount] = useState<LoopCount>(readInitialLoopCount);
   const [loopRange, setLoopRange] = useState<LoopRange | null>(null);
   const [metronomeEnabled, setMetronomeEnabled] = useState(false);
+  const [metronomeVolume, setMetronomeVolume] = useState(readInitialMetronomeVolume);
 
   const clockRef = useRef<VideoClock | null>(null);
   const loopRangeRef = useRef<LoopRange | null>(null);
@@ -85,8 +122,26 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
   }, []);
 
   useEffect(() => {
+    try {
+      localStorage.setItem(RATE_STORAGE_KEY, String(playbackRate));
+    } catch {
+    }
     clock?.setRate(playbackRate);
   }, [clock, playbackRate]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOOP_COUNT_STORAGE_KEY, String(loopCount));
+    } catch {
+    }
+  }, [loopCount]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(METRONOME_VOLUME_STORAGE_KEY, String(metronomeVolume));
+    } catch {
+    }
+  }, [metronomeVolume]);
 
   useEffect(() => {
     try {
@@ -160,9 +215,9 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
       duration,
       metronomeEnabled,
       muted,
-      volume,
+      metronomeVolume,
     );
-  }, [audio, currentTime, duration, isPlaying, metronomeEnabled, muted, volume]);
+  }, [audio, currentTime, duration, isPlaying, metronomeEnabled, metronomeVolume, muted]);
 
   const togglePlay = useCallback(() => {
     if (metronomeEnabled) metronomeRef.current?.prime();
@@ -283,9 +338,17 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
 
   const toggleMetronome = useCallback(() => {
     setMetronomeEnabled((prev) => {
-      if (!prev) metronomeRef.current?.prime();
+      if (!prev) {
+        metronomeRef.current?.prime();
+        metronomeRef.current?.triggerClick(true, metronomeVolume);
+      }
       return !prev;
     });
+  }, [metronomeVolume]);
+
+  const changeMetronomeVolume = useCallback((next: number) => {
+    const clamped = Math.min(1, Math.max(0, next));
+    setMetronomeVolume(clamped);
   }, []);
 
   const clearLoop = useCallback(() => {
@@ -318,6 +381,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     changeLoopCount,
     loopRange,
     metronomeEnabled,
+    metronomeVolume,
     setPlaybackRate,
     togglePlay,
     toggleMute,
@@ -328,6 +392,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     toggleLoopSection,
     nudgeBar,
     toggleMetronome,
+    changeMetronomeVolume,
     clearLoop,
     resetSource,
   };

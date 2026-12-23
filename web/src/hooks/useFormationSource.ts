@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormationDocument } from "@shared/schema/formation.ts";
 import { createDemoFormationDocument } from "../lib/demoFormation";
 import { applyTrackAssignment, debounceOcclusion } from "../lib/formationLookup";
+import { loadLastSongId, saveLastSongId } from "../lib/preferences";
+import { applyUnlockedUrls, loadSavedUnlockedUrls } from "../lib/unlockVideos";
 import {
   expandCompactSong,
   readSongIdFromUrl,
@@ -73,6 +75,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
         setDoc(loaded);
         setOrigin("song");
         setSong(resolved);
+        saveLastSongId(entry.id);
         const path = songPath(entry.id);
         if (window.location.pathname !== path || window.location.hash || window.location.search) {
           window.history[replace ? "replaceState" : "pushState"](null, "", path);
@@ -101,12 +104,17 @@ export function useFormationSource(callbacks: SourceCallbacks) {
   useEffect(() => {
     let cancelled = false;
     fetchManifest()
-      .then((manifest) => {
+      .then((rawManifest) => {
         if (cancelled) return;
+        const manifest = applyUnlockedUrls(rawManifest, loadSavedUnlockedUrls());
         setSongs(manifest);
         if (manifest.length > 0) {
           const urlId = readSongIdFromUrl(window.location);
-          const initial = (urlId && manifest.find((s) => s.id === urlId)) || manifest[0];
+          const lastId = loadLastSongId();
+          const initial =
+            (urlId && manifest.find((s) => s.id === urlId)) ||
+            (lastId && manifest.find((s) => s.id === lastId)) ||
+            manifest[0];
           void selectSong(initial, true);
         } else {
           setLoading(false);

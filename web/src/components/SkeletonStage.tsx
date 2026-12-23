@@ -13,6 +13,7 @@ interface SkeletonStageProps {
   selectedTrackId: number | null;
   mirror: boolean;
   motionEnabled?: boolean;
+  skeletonOpacity?: number;
   skeletonScale?: number;
   silhouetteMode?: boolean;
   backShade?: boolean;
@@ -30,6 +31,7 @@ export function SkeletonStage({
   selectedTrackId,
   mirror,
   motionEnabled = false,
+  skeletonOpacity = 1,
   skeletonScale = 1,
   silhouetteMode = false,
   backShade = true,
@@ -95,6 +97,7 @@ export function SkeletonStage({
           focusMemberId,
           selectedTrackId,
           estimates,
+          skeletonOpacity,
           skeletonScale,
           silhouetteMode,
           backShade,
@@ -106,7 +109,7 @@ export function SkeletonStage({
     const ro = new ResizeObserver(draw);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [doc, visibleDancers, memberById, focusMemberId, selectedTrackId, estimates, silhouetteMode, backShade, skeletonScale, mirror, followPath, timeSec]);
+  }, [doc, visibleDancers, memberById, focusMemberId, selectedTrackId, estimates, silhouetteMode, backShade, skeletonOpacity, skeletonScale, mirror, followPath, timeSec]);
 
   return (
     <div ref={boxRef} className={`relative h-full w-full overflow-hidden bg-black ${className}`}>

@@ -57,6 +57,7 @@ describe("musicGrid", () => {
     expect(getCountLoopRange(audio, 3, 15, 24)).toEqual({ start: 3, end: 11.8 });
     expect(getCountLoopRange(audio, 3, 15, 32)).toEqual({ start: 3, end: 15 });
     expect(getCountLoopRange(audio, 10, 14, 32)).toEqual({ start: 9, end: 14 });
+    expect(getCountLoopRange(audio, 0, 15, 64)).toEqual({ start: 0, end: 15 });
   });
 
   it("maps section labels to distinct styles", () => {

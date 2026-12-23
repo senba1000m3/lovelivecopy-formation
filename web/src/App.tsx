@@ -1,6 +1,12 @@
 import { unlockVideos } from "./lib/unlockVideos";
+import {
+  loadSongViewState,
+  loadViewerPreferences,
+  saveSongViewState,
+  saveViewerPreferences,
+} from "./lib/preferences";
 import { AddVideo } from "./components/AddVideo";
-import { Lock, LockOpen, ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, Square } from "lucide-react";
+import { Lock, LockOpen, ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, SlidersHorizontal, Square, Volume1, Volume2, VolumeX } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { buildCropPath } from "./lib/cropPath";
 import { AppHeader } from "./components/AppHeader";
@@ -61,20 +67,28 @@ function describeTitle(
 }
 
 export function App() {
-  const [mirror, setMirror] = useState(false);
-  const [showOverlay, setShowOverlay] = useState(true);
-  const [motionEnabled, setMotionEnabled] = useState(false);
-  const [silhouetteMode, setSilhouetteMode] = useState(false);
-  const [backShade, setBackShade] = useState(true);
+  const initialPrefs = useMemo(() => loadViewerPreferences(), []);
+  const [mirror, setMirror] = useState(initialPrefs.mirror);
+  const [showOverlay, setShowOverlay] = useState(initialPrefs.showOverlay);
+  const [motionEnabled, setMotionEnabled] = useState(initialPrefs.motionEnabled);
+  const [silhouetteMode, setSilhouetteMode] = useState(initialPrefs.silhouetteMode);
+  const [backShade, setBackShade] = useState(initialPrefs.backShade);
   const [focusMemberId, setFocusMemberId] = useState<string | null>(null);
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
-  const [follow, setFollow] = useState(true);
+  const [follow, setFollow] = useState(initialPrefs.follow);
   const [splitMode, setSplitMode] = useState<1 | 2 | 4>(() => {
     const p = new URLSearchParams(window.location.search).get("split");
-    return p === "2" ? 2 : p === "4" ? 4 : 1;
+    return p === "2" ? 2 : p === "4" ? 4 : p === "1" ? 1 : initialPrefs.splitMode;
   });
-  const [videoOpacity, setVideoOpacity] = useState(1);
-  const [skeletonScale, setSkeletonScale] = useState(1);
+  const [videoOpacity, setVideoOpacity] = useState(initialPrefs.videoOpacity);
+  const [skeletonOpacity, setSkeletonOpacity] = useState(initialPrefs.skeletonOpacity);
+  const [skeletonScale, setSkeletonScale] = useState(initialPrefs.skeletonScale);
+  const hasUrlSlots = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.has("slot") || params.has("slot2") || params.has("slot3") || params.has("slot4");
+  }, []);
+  const appliedUrlSlotsRef = useRef(false);
+  const [restoredSongId, setRestoredSongId] = useState<string | null>(null);
   const [firstSlot, setSlot1Choice] = useState<string>(
     () => new URLSearchParams(window.location.search).get("slot") ?? "",
   );
@@ -83,9 +97,12 @@ export function App() {
     return [params.get("slot2") ?? "", params.get("slot3") ?? "", params.get("slot4") ?? ""];
   });
   const referenceClock = useRef<{ id: string; clock: Pick<VideoClock, "now"> } | null>(null);
-  const [hideSlotHeaders, setHideSlotHeaders] = useState(false);
-  const [assignMode, setAssignMode] = useState(false);
+  const [hideSlotHeaders, setHideSlotHeaders] = useState(initialPrefs.hideSlotHeaders);
+  const [assignMode, setAssignMode] = useState(initialPrefs.assignMode);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const borderless = hideSlotHeaders;
+  const [slidersOpen, setSlidersOpen] = useState(false);
+  const slidersRef = useRef<HTMLDivElement | null>(null);
   const isPopout = useMemo(() => new URLSearchParams(window.location.search).get("popout") === "1", []);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
 
@@ -111,11 +128,85 @@ export function App() {
   const playback = usePlayback(doc.audio, docDuration, source.loading, activeSongMeta?.trimEndSec);
   const { currentTime, resetSource, clearLoop, clockRef } = playback;
 
+  const activeSongId = source.song?.id ?? null;
+  const rosterRef = useRef(doc.roster);
+  rosterRef.current = doc.roster;
+
+  useEffect(() => {
+    if (isPopout) return;
+    saveViewerPreferences({
+      mirror,
+      showOverlay,
+      motionEnabled,
+      silhouetteMode,
+      backShade,
+      follow,
+      splitMode,
+      videoOpacity,
+      skeletonOpacity,
+      skeletonScale,
+      hideSlotHeaders,
+      assignMode,
+    });
+  }, [
+    isPopout,
+    mirror,
+    showOverlay,
+    motionEnabled,
+    silhouetteMode,
+    backShade,
+    follow,
+    splitMode,
+    videoOpacity,
+    skeletonOpacity,
+    skeletonScale,
+    hideSlotHeaders,
+    assignMode,
+  ]);
+
+  useEffect(() => {
+    if (!activeSongId) {
+      setRestoredSongId(null);
+      return;
+    }
+    if (isPopout) return;
+    if (hasUrlSlots && !appliedUrlSlotsRef.current) {
+      appliedUrlSlotsRef.current = true;
+      setRestoredSongId(activeSongId);
+      return;
+    }
+    const saved = loadSongViewState(activeSongId);
+    setSlot1Choice(saved.firstSlot);
+    setSlotChoices(saved.slotChoices);
+    setFocusMemberId(
+      saved.focusMemberId && rosterRef.current.some((m) => m.id === saved.focusMemberId)
+        ? saved.focusMemberId
+        : null,
+    );
+    setRestoredSongId(activeSongId);
+  }, [activeSongId, hasUrlSlots, isPopout]);
+
+  useEffect(() => {
+    if (isPopout || !activeSongId || restoredSongId !== activeSongId) return;
+    saveSongViewState(activeSongId, { firstSlot, slotChoices, focusMemberId });
+  }, [isPopout, activeSongId, restoredSongId, firstSlot, slotChoices, focusMemberId]);
+
   useEffect(() => {
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
+
+  useEffect(() => {
+    if (!slidersOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (slidersRef.current && !slidersRef.current.contains(e.target as Node)) {
+        setSlidersOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onDown);
+    return () => window.removeEventListener("pointerdown", onDown);
+  }, [slidersOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -152,9 +243,12 @@ export function App() {
             mirror: boolean;
             showOverlay: boolean;
             motionEnabled: boolean;
+            silhouetteMode?: boolean;
+            backShade?: boolean;
             follow: boolean;
             focusMemberId: string | null;
             videoOpacity: number;
+            skeletonOpacity: number;
             skeletonScale: number;
           }
         | { type: "cmd"; action: "togglePlay" }
@@ -167,9 +261,12 @@ export function App() {
         setMirror(msg.mirror);
         setShowOverlay(msg.showOverlay);
         setMotionEnabled(msg.motionEnabled);
+        if (typeof msg.silhouetteMode === "boolean") setSilhouetteMode(msg.silhouetteMode);
+        if (typeof msg.backShade === "boolean") setBackShade(msg.backShade);
         setFollow(msg.follow);
         setFocusMemberId(msg.focusMemberId);
         setVideoOpacity(msg.videoOpacity);
+        setSkeletonOpacity(msg.skeletonOpacity ?? 1);
         setSkeletonScale(msg.skeletonScale);
       } else if (!isPopout && msg.type === "cmd") {
         if (msg.action === "togglePlay") playback.togglePlay();
@@ -192,9 +289,12 @@ export function App() {
       mirror,
       showOverlay,
       motionEnabled,
+      silhouetteMode,
+      backShade,
       follow,
       focusMemberId,
       videoOpacity,
+      skeletonOpacity,
       skeletonScale,
     });
   }, [
@@ -205,9 +305,12 @@ export function App() {
     mirror,
     showOverlay,
     motionEnabled,
+    silhouetteMode,
+    backShade,
     follow,
     focusMemberId,
     videoOpacity,
+    skeletonOpacity,
     skeletonScale,
   ]);
 
@@ -239,7 +342,7 @@ export function App() {
   replacedRef.current = (kind) => {
     clearLoop();
     setSelectedTrackId(null);
-    setFocusMemberId(null);
+    if (kind !== "song") setFocusMemberId(null);
     if (kind === "song") resetSource(false);
     else if (kind === "demo") resetSource(true);
     else if (!clockRef.current) resetSource(false);
@@ -334,7 +437,7 @@ export function App() {
   const startSec = source.song?.trimStartSec ?? 0;
   const renderSkeleton = (choice: string) => {
     const props = {
-      memberById, focusMemberId, selectedTrackId, mirror, motionEnabled, skeletonScale, silhouetteMode, backShade,
+      memberById, focusMemberId, selectedTrackId, mirror, motionEnabled, skeletonOpacity, skeletonScale, silhouetteMode, backShade,
       onSelectTrack: handlePickDancerInVideo,
     };
     const video = skeletonSource(choice);
@@ -475,10 +578,10 @@ export function App() {
       <div
         data-slot-box=""
         className={`flex flex-col overflow-hidden bg-surface shell:min-h-0 ${
-          hideSlotHeaders ? "min-h-0 rounded-none border-0" : "min-h-[12rem] rounded-lg border border-divider"
+          borderless ? "min-h-0 rounded-none border-0" : "min-h-[12rem] rounded-lg border border-divider"
         }`}
       >
-        {!hideSlotHeaders && (
+        {!borderless && (
           <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
             <span className="text-mute">画面 {idx + 2}</span>
             {renderViewSelector(idx, choice)}
@@ -494,6 +597,7 @@ export function App() {
               tracking={{
                 memberById, focusMemberId, selectedTrackId, showOverlay, motionEnabled,
                 follow: follow && Boolean(focusMemberId),
+                skeletonOpacity,
                 skeletonScale,
                 silhouetteMode,
                 backShade,
@@ -676,7 +780,7 @@ export function App() {
                 aria-pressed={splitMode === 4}
                 onClick={() => setSplitMode(4)}
                 className="btn btn-secondary flex items-center gap-1 px-2 py-1 text-xs"
-                title="4画面で同期再生（メイン動画 / アニメMV / 2D隊形 / 3Dステージ）"
+                title="4画面で同期再生"
               >
                 <Grid2x2 className="h-3.5 w-3.5" aria-hidden="true" />4
               </button>
@@ -690,100 +794,176 @@ export function App() {
                 枠非表示
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs text-soft">
-                <span className="text-mute">映像透明度</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  step={5}
-                  value={Math.round(videoOpacity * 100)}
-                  onChange={(e) => setVideoOpacity(Number(e.target.value) / 100)}
-                  className="w-20 accent-amber-400"
-                  aria-label="映像透明度"
-                />
-                <span className="w-8 font-mono text-[11px] tabular-nums">{Math.round(videoOpacity * 100)}%</span>
-              </label>
-              <label className="flex items-center gap-1.5 text-xs text-soft">
-                <span className="text-mute">骨格太さ</span>
-                <input
-                  type="range"
-                  min={0.5}
-                  max={3}
-                  step={0.1}
-                  value={skeletonScale}
-                  onChange={(e) => setSkeletonScale(Number(e.target.value))}
-                  className="w-20 accent-amber-400"
-                  aria-label="骨格太さ"
-                />
-                <span className="w-8 font-mono text-[11px] tabular-nums">{skeletonScale.toFixed(1)}x</span>
-              </label>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setShowOverlay((v) => !v)}
-                  aria-pressed={showOverlay}
-                  className="btn btn-secondary flex w-[5.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
-                  title="骨格オーバーレイ表示"
-                >
-                  {showOverlay ? <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                  <span>表示</span>
-                  <span className="inline-block w-[1.6rem] text-left">{showOverlay ? "ON" : "OFF"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMotionEnabled((v) => !v)}
-                  aria-pressed={motionEnabled}
-                  className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
-                  title="隠れたメンバーの推定動作を破線で表示"
-                >
-                  <span>推定</span>
-                  <span className="inline-block w-[1.6rem] text-left">{motionEnabled ? "ON" : "OFF"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSilhouetteMode((v) => !v)}
-                  aria-pressed={silhouetteMode}
-                  className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
-                  title="全身シルエット輪郭モード"
-                >
-                  <span>輪郭</span>
-                  <span className="inline-block w-[1.6rem] text-left">{silhouetteMode ? "ON" : "OFF"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBackShade((v) => !v)}
-                  aria-pressed={backShade}
-                  className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
-                  title="背面を濃い陰影色で表示"
-                >
-                  <span>背面</span>
-                  <span className="inline-block w-[1.6rem] text-left">{backShade ? "ON" : "OFF"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFollow((v) => !v)}
-                  aria-pressed={follow}
-                  className="btn btn-secondary flex w-[5.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
-                  title="メンバー追従ズーム（Member Cam）"
-                >
-                  <Focus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>追従</span>
-                  <span className="inline-block w-[1.6rem] text-left">{follow ? "ON" : "OFF"}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMirror((v) => !v)}
-                  aria-pressed={mirror}
-                  className="btn btn-secondary flex w-[5.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
-                  title="左右反転（ミラー）"
-                >
-                  <FlipHorizontal2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>反転</span>
-                  <span className="inline-block w-[1.6rem] text-left">{mirror ? "ON" : "OFF"}</span>
-                </button>
-              </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {isFullscreen ? (
+                <>
+                  <label className="flex items-center gap-1.5 text-xs text-soft">
+                    <span className="text-mute">映像透明度</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(videoOpacity * 100)}
+                      onChange={(e) => setVideoOpacity(Number(e.target.value) / 100)}
+                      className="w-20 accent-amber-400"
+                      aria-label="映像透明度"
+                    />
+                    <span className="w-8 font-mono text-[11px] tabular-nums">{Math.round(videoOpacity * 100)}%</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 text-xs text-soft">
+                    <span className="text-mute">骨格透明度</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(skeletonOpacity * 100)}
+                      onChange={(e) => setSkeletonOpacity(Number(e.target.value) / 100)}
+                      className="w-20 accent-amber-400"
+                      aria-label="骨格透明度"
+                    />
+                    <span className="w-8 font-mono text-[11px] tabular-nums">{Math.round(skeletonOpacity * 100)}%</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 text-xs text-soft">
+                    <span className="text-mute">骨格太さ</span>
+                    <input
+                      type="range"
+                      min={0.5}
+                      max={3}
+                      step={0.1}
+                      value={skeletonScale}
+                      onChange={(e) => setSkeletonScale(Number(e.target.value))}
+                      className="w-20 accent-amber-400"
+                      aria-label="骨格太さ"
+                    />
+                    <span className="w-8 font-mono text-[11px] tabular-nums">{skeletonScale.toFixed(1)}x</span>
+                  </label>
+                </>
+              ) : (
+                <div ref={slidersRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setSlidersOpen((v) => !v)}
+                    aria-expanded={slidersOpen}
+                    aria-pressed={slidersOpen}
+                    className="btn btn-secondary flex shrink-0 items-center gap-1 px-2 py-1 text-xs"
+                    title="映像透明度・骨格透明度・骨格太さを調整"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>調整</span>
+                  </button>
+                  {slidersOpen && (
+                    <div className="absolute left-0 top-full z-30 mt-1.5 flex w-64 flex-col gap-2.5 rounded-lg border border-edge bg-surface p-3 shadow-xl">
+                      <label className="flex items-center justify-between gap-2 text-xs text-soft">
+                        <span className="w-16 shrink-0 text-mute">映像透明度</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={Math.round(videoOpacity * 100)}
+                          onChange={(e) => setVideoOpacity(Number(e.target.value) / 100)}
+                          className="flex-1 accent-amber-400"
+                          aria-label="映像透明度"
+                        />
+                        <span className="w-9 text-right font-mono text-[11px] tabular-nums">{Math.round(videoOpacity * 100)}%</span>
+                      </label>
+                      <label className="flex items-center justify-between gap-2 text-xs text-soft">
+                        <span className="w-16 shrink-0 text-mute">骨格透明度</span>
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={5}
+                          value={Math.round(skeletonOpacity * 100)}
+                          onChange={(e) => setSkeletonOpacity(Number(e.target.value) / 100)}
+                          className="flex-1 accent-amber-400"
+                          aria-label="骨格透明度"
+                        />
+                        <span className="w-9 text-right font-mono text-[11px] tabular-nums">{Math.round(skeletonOpacity * 100)}%</span>
+                      </label>
+                      <label className="flex items-center justify-between gap-2 text-xs text-soft">
+                        <span className="w-16 shrink-0 text-mute">骨格太さ</span>
+                        <input
+                          type="range"
+                          min={0.5}
+                          max={3}
+                          step={0.1}
+                          value={skeletonScale}
+                          onChange={(e) => setSkeletonScale(Number(e.target.value))}
+                          className="flex-1 accent-amber-400"
+                          aria-label="骨格太さ"
+                        />
+                        <span className="w-9 text-right font-mono text-[11px] tabular-nums">{skeletonScale.toFixed(1)}x</span>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowOverlay((v) => !v)}
+                aria-pressed={showOverlay}
+                className="btn btn-secondary flex w-[5.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                title="骨格オーバーレイ表示"
+              >
+                {showOverlay ? <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+                <span>表示</span>
+                <span className="inline-block w-[1.6rem] text-left">{showOverlay ? "ON" : "OFF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMotionEnabled((v) => !v)}
+                aria-pressed={motionEnabled}
+                className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                title="隠れたメンバーの推定動作を破線で表示"
+              >
+                <span>推定</span>
+                <span className="inline-block w-[1.6rem] text-left">{motionEnabled ? "ON" : "OFF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSilhouetteMode((v) => !v)}
+                aria-pressed={silhouetteMode}
+                className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                title="全身シルエット輪郭モード"
+              >
+                <span>輪郭</span>
+                <span className="inline-block w-[1.6rem] text-left">{silhouetteMode ? "ON" : "OFF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setBackShade((v) => !v)}
+                aria-pressed={backShade}
+                className="btn btn-secondary flex w-[4.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                title="背面を濃い陰影色で表示"
+              >
+                <span>背面</span>
+                <span className="inline-block w-[1.6rem] text-left">{backShade ? "ON" : "OFF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFollow((v) => !v)}
+                aria-pressed={follow}
+                className="btn btn-secondary flex w-[5.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                title="メンバー追従ズーム（Member Cam）"
+              >
+                <Focus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>追従</span>
+                <span className="inline-block w-[1.6rem] text-left">{follow ? "ON" : "OFF"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setMirror((v) => !v)}
+                aria-pressed={mirror}
+                className="btn btn-secondary flex w-[5.1rem] shrink-0 items-center justify-center gap-1 px-1.5 py-1 text-xs tabular-nums"
+                title="左右反転（ミラー）"
+              >
+                <FlipHorizontal2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>反転</span>
+                <span className="inline-block w-[1.6rem] text-left">{mirror ? "ON" : "OFF"}</span>
+              </button>
             </div>
           </div>
 
@@ -792,8 +972,8 @@ export function App() {
               splitMode === 1
                 ? "flex flex-col shell:min-h-0 shell:flex-1"
                 : splitMode === 2
-                  ? `grid grid-cols-1 md:grid-cols-2 shell:min-h-0 shell:flex-1 ${hideSlotHeaders ? "gap-0 bg-black" : "gap-2"}`
-                  : `grid grid-cols-1 md:grid-cols-2 md:grid-rows-2 shell:min-h-0 shell:flex-1 ${hideSlotHeaders ? "gap-0 bg-black" : "gap-2"}`
+                  ? `grid grid-cols-1 md:grid-cols-2 shell:min-h-0 shell:flex-1 ${borderless ? "gap-0 bg-black" : "gap-2"}`
+                  : `grid grid-cols-1 md:grid-cols-2 md:grid-rows-2 shell:min-h-0 shell:flex-1 ${borderless ? "gap-0 bg-black" : "gap-2"}`
             }
           >
             <div className="contents">
@@ -801,11 +981,11 @@ export function App() {
               data-slot-box=""
               className={
                 splitMode === 1
-                  ? `flex flex-col overflow-hidden bg-surface shell:min-h-0 shell:flex-1 ${hideSlotHeaders ? "rounded-none border-0" : "rounded-lg border border-divider"}`
-                  : `flex flex-col overflow-hidden bg-surface shell:min-h-0 ${hideSlotHeaders ? "min-h-0 rounded-none border-0" : "min-h-[12rem] rounded-lg border border-divider"}`
+                  ? `flex flex-col overflow-hidden bg-surface shell:min-h-0 shell:flex-1 ${borderless ? "rounded-none border-0" : "rounded-lg border border-divider"}`
+                  : `flex flex-col overflow-hidden bg-surface shell:min-h-0 ${borderless ? "min-h-0 rounded-none border-0" : "min-h-[12rem] rounded-lg border border-divider"}`
               }
             >
-              {!hideSlotHeaders && (
+              {!borderless && (
                 <div className="relative z-20 flex shrink-0 items-center justify-between gap-2 border-b border-divider bg-raised px-2 py-1 text-xs">
                   <span className="text-mute">画面 1</span>
                   {renderViewSelector(null, slot1Choice)}
@@ -826,6 +1006,7 @@ export function App() {
                     showOverlay={showOverlay && !useLiveClock}
                     motionEnabled={motionEnabled}
                     videoOpacity={videoOpacity}
+                    skeletonOpacity={skeletonOpacity}
                     skeletonScale={skeletonScale}
                     silhouetteMode={silhouetteMode}
                     backShade={backShade}
@@ -852,7 +1033,7 @@ export function App() {
                         videoOpacity={videoOpacity}
                         tracking={{
                           memberById, focusMemberId, selectedTrackId, showOverlay, motionEnabled,
-                          follow: follow && Boolean(focusMemberId), skeletonScale, silhouetteMode, backShade,
+                          follow: follow && Boolean(focusMemberId), skeletonOpacity, skeletonScale, silhouetteMode, backShade,
                           onSelectTrack: handlePickDancerInVideo,
                         }}
                         currentTime={currentTime + startSec}
@@ -952,6 +1133,34 @@ export function App() {
               className="h-1.5 flex-1 cursor-pointer accent-amber-400"
             />
             <span className="w-10 text-right font-mono text-mute tabular-nums">{formatSec(playback.duration || 0)}</span>
+            {!isPopout && (() => {
+              const isSilent = playback.muted || playback.volume <= 0.001;
+              const VolIcon = isSilent ? VolumeX : playback.volume <= 0.5 ? Volume1 : Volume2;
+              return (
+                <div className="ml-1 flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={playback.toggleMute}
+                    aria-label={isSilent ? "ミュート解除" : "ミュート"}
+                    title="ミュート切替 (M)"
+                    className="btn btn-secondary flex h-7 w-7 items-center justify-center p-0"
+                  >
+                    <VolIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.01}
+                    value={playback.muted ? 0 : playback.volume}
+                    onChange={(e) => playback.changeVolume(Number(e.target.value))}
+                    aria-label="音量"
+                    title="音量"
+                    className="h-1.5 w-20 cursor-pointer accent-amber-400"
+                  />
+                </div>
+              );
+            })()}
             {!isPopout && (
               <button
                 type="button"
@@ -989,10 +1198,8 @@ export function App() {
               currentTime={currentTime}
               duration={playback.duration}
               playbackRate={playback.playbackRate}
-              volume={playback.volume}
-              muted={playback.muted}
-              mirror={mirror}
               metronomeEnabled={playback.metronomeEnabled}
+              metronomeVolume={playback.metronomeVolume}
               loopMode={playback.loopMode}
               loopCount={playback.loopCount}
               onChangeLoopCount={playback.changeLoopCount}
@@ -1004,10 +1211,8 @@ export function App() {
               onToggleLoopSection={playback.toggleLoopSection}
               onNudgeBar={playback.nudgeBar}
               onToggleMetronome={playback.toggleMetronome}
+              onChangeMetronomeVolume={playback.changeMetronomeVolume}
               onChangeRate={playback.setPlaybackRate}
-              onChangeVolume={playback.changeVolume}
-              onToggleMute={playback.toggleMute}
-              onToggleMirror={() => setMirror((v) => !v)}
             />
           )}
         </div>

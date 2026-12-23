@@ -30,6 +30,7 @@ export interface OverlayState {
   focusMemberId: string | null;
   selectedTrackId: number | null;
   estimates?: Map<number, (Vec2 | null)[]>;
+  skeletonOpacity?: number;
   skeletonScale?: number;
   silhouetteMode?: boolean;
   backShade?: boolean;
@@ -81,6 +82,8 @@ export function pickTrack(
 }
 
 function isFacingBack(dancer: DancerObservation): boolean {
+  if (dancer.facingBack !== undefined) return dancer.facingBack;
+  if (dancer.occluded) return false;
   const kps = dancer.keypoints;
   if (kps.length < 7) return false;
   const ls = kps[5];
@@ -184,7 +187,7 @@ export function drawOverlay(
   state: OverlayState,
   viewport = geometry.fit,
 ) {
-  const { doc, dancers, memberById, focusMemberId, selectedTrackId, skeletonScale = 1, silhouetteMode = false, backShade = true } = state;
+  const { doc, dancers, memberById, focusMemberId, selectedTrackId, skeletonOpacity = 1, skeletonScale = 1, silhouetteMode = false, backShade = true } = state;
   const { fit } = geometry;
   const x = Math.max(fit.x, viewport.x) + 3;
   const y = Math.max(fit.y, viewport.y) + 3;
@@ -211,7 +214,7 @@ export function drawOverlay(
     const estimate = state.estimates?.get(dancer.track_id);
     const head = estimate?.[0];
     const cy = map.y(head ? Math.min(y1, head[1] - 8) : y1);
-    const facingBack = backShade && !dancer.occluded && isFacingBack(dancer);
+    const facingBack = backShade && isFacingBack(dancer);
     if (cx >= x - 3 && cx <= x + bounds.w + 3 && map.y(y2) >= y && cy <= y + bounds.h) {
       labels.push({
         trackId: dancer.track_id, x: cx, y: Math.max(y, cy), color,
@@ -222,7 +225,7 @@ export function drawOverlay(
     if (dancer.occluded) {
       if (!estimate) continue;
       ctx.save();
-      ctx.globalAlpha = isDimmed ? 0.13 : isFocused || isSelected ? 1 : 0.78;
+      ctx.globalAlpha = skeletonOpacity * (isDimmed ? 0.13 : isFocused || isSelected ? 1 : 0.78);
       ctx.setLineDash([4, 3]);
       ctx.lineCap = "round";
       ctx.beginPath();
@@ -243,7 +246,7 @@ export function drawOverlay(
     }
 
     ctx.save();
-    ctx.globalAlpha = isDimmed ? 0.18 : isFocused ? 1 : 0.9;
+    ctx.globalAlpha = skeletonOpacity * (isDimmed ? 0.18 : isFocused ? 1 : 0.9);
 
     if (dancer.keypoints.length >= 17) {
       if (silhouetteMode) {
@@ -253,7 +256,7 @@ export function drawOverlay(
         });
         const bodyH = Math.max(20, Math.abs(map.y(y2) - map.y(y1)));
         ctx.save();
-        ctx.globalAlpha = isDimmed ? 0.14 : isFocused ? 0.72 : 0.52;
+        ctx.globalAlpha = skeletonOpacity * (isDimmed ? 0.14 : isFocused ? 0.72 : 0.52);
         drawBodySilhouette(ctx, mappedPts, color, skeletonScale, bodyH, facingBack);
         ctx.restore();
       } else {

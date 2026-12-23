@@ -33,6 +33,7 @@ interface VideoStageProps {
   showOverlay: boolean;
   motionEnabled?: boolean;
   videoOpacity?: number;
+  skeletonOpacity?: number;
   skeletonScale?: number;
   silhouetteMode?: boolean;
   backShade?: boolean;
@@ -61,6 +62,7 @@ export function VideoStage({
   showOverlay,
   motionEnabled = false,
   videoOpacity = 1,
+  skeletonOpacity = 1,
   skeletonScale = 1,
   silhouetteMode = false,
   backShade = true,
@@ -183,6 +185,7 @@ export function VideoStage({
         focusMemberId,
         selectedTrackId,
         estimates,
+        skeletonOpacity,
         skeletonScale,
         silhouetteMode,
         backShade,
@@ -203,7 +206,7 @@ export function VideoStage({
       ro.disconnect();
       if (zoomEl) zoomEl.style.transform = "";
     };
-  }, [backShade, dancers, doc, estimates, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, silhouetteMode, skeletonScale, source.kind]);
+  }, [backShade, dancers, doc, estimates, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, silhouetteMode, skeletonOpacity, skeletonScale, source.kind]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const box = boxRef.current;

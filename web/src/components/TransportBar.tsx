@@ -1,16 +1,11 @@
-import { useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  FlipHorizontal2,
   Pause,
   Play,
   Repeat,
   Repeat1,
-  SlidersHorizontal,
-  Volume1,
   Volume2,
-  VolumeX,
 } from "lucide-react";
 import type { AudioGrid, MusicSegment } from "@shared/schema/formation.ts";
 import { getMusicGridState, getSegmentStyle, LOOP_COUNTS, type LoopCount, type LoopRange } from "../lib/musicGrid";
@@ -23,10 +18,8 @@ interface TransportBarProps {
   currentTime: number;
   duration: number;
   playbackRate: number;
-  volume: number;
-  muted: boolean;
-  mirror: boolean;
   metronomeEnabled: boolean;
+  metronomeVolume: number;
   loopMode: LoopMode;
   loopCount: LoopCount;
   onChangeLoopCount: (count: LoopCount) => void;
@@ -38,10 +31,8 @@ interface TransportBarProps {
   onToggleLoopSection: () => void;
   onNudgeBar: (deltaBars: number) => void;
   onToggleMetronome: () => void;
+  onChangeMetronomeVolume: (volume: number) => void;
   onChangeRate: (rate: number) => void;
-  onChangeVolume: (volume: number) => void;
-  onToggleMute: () => void;
-  onToggleMirror: () => void;
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1.0] as const;
@@ -62,10 +53,8 @@ export function TransportBar({
   currentTime,
   duration,
   playbackRate,
-  volume,
-  muted,
-  mirror,
   metronomeEnabled,
+  metronomeVolume,
   loopMode,
   loopCount,
   onChangeLoopCount,
@@ -77,16 +66,9 @@ export function TransportBar({
   onToggleLoopSection,
   onNudgeBar,
   onToggleMetronome,
+  onChangeMetronomeVolume,
   onChangeRate,
-  onChangeVolume,
-  onToggleMute,
-  onToggleMirror,
 }: TransportBarProps) {
-  const [moreOpen, setMoreOpen] = useState(false);
-  const displayVolume = muted ? 0 : volume;
-  const isSilent = muted || volume <= 0.001;
-  const VolumeIcon = isSilent ? VolumeX : volume <= 0.5 ? Volume1 : Volume2;
-
   const grid = getMusicGridState(audio, currentTime, duration);
   const sectionLabel = grid.currentSegment ? getSegmentStyle(grid.currentSegment.label).displayLabel : null;
   const hasSegments = (audio.segments?.length ?? 0) > 0;
@@ -136,16 +118,6 @@ export function TransportBar({
             ? "Loading song"
             : `Bar ${grid.barNumber} · ${grid.countIn8}/8${sectionLabel ? ` · ${sectionLabel}` : ""}${grid.bpm > 0 ? ` · ${grid.bpm} BPM` : ""}`}
         </span>
-
-        <button
-          type="button"
-          onClick={() => setMoreOpen((v) => !v)}
-          aria-expanded={moreOpen}
-          className="btn btn-quiet ml-auto sm:hidden"
-        >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          More
-        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -218,48 +190,31 @@ export function TransportBar({
           Loop section
         </button>
 
-        <div className={`${moreOpen ? "flex" : "hidden"} flex-wrap items-center gap-1 sm:ml-auto sm:flex`}>
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={onToggleMetronome}
             aria-pressed={metronomeEnabled}
             title="Toggle beat metronome"
-            className="btn btn-quiet"
+            className="btn btn-secondary"
           >
             Metronome
           </button>
-
-          <button
-            type="button"
-            onClick={onToggleMirror}
-            aria-pressed={mirror}
-            className="btn btn-quiet"
-          >
-            <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
-            Mirror
-          </button>
-
-          <div className="flex items-center">
-            <button
-              type="button"
-              onClick={onToggleMute}
-              aria-label={isSilent ? "Unmute audio" : "Mute audio"}
-              title="Toggle mute (M)"
-              className="btn btn-quiet px-2"
-            >
-              <VolumeIcon className="h-4 w-4" aria-hidden="true" />
-            </button>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.01}
-              value={displayVolume}
-              onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
-              aria-label="Audio volume"
-              className="h-9 w-24 accent-fg pointer-coarse:h-11 max-sm:h-11"
-            />
-          </div>
+          {metronomeEnabled && (
+            <label className="flex items-center gap-1.5 text-xs text-mute" title={`Metronome volume (${Math.round(metronomeVolume * 100)}%)`}>
+              <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.01}
+                value={metronomeVolume}
+                onChange={(e) => onChangeMetronomeVolume(Number(e.target.value))}
+                aria-label="Metronome volume"
+                className="h-1.5 w-20 cursor-pointer accent-fg"
+              />
+            </label>
+          )}
         </div>
       </div>
     </section>
