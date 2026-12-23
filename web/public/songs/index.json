@@ -390,5 +390,55 @@
       }
     ],
     "preferLocalVideos": true
+  },
+  {
+    "id": "m2mF2kBSY6E",
+    "youtubeId": "m2mF2kBSY6E",
+    "title": "「ド！ド！ド！」フル",
+    "artist": "蓮ノ空女学院スクールアイドルクラブ",
+    "durationSec": 265.6,
+    "trimStartSec": 0.4,
+    "trimEndSec": 266.0,
+    "file": "songs/m2mF2kBSY6E.json",
+    "videos": [
+      {
+        "id": "m2mF2kBSY6E",
+        "label": "リンクラ 定点",
+        "youtubeId": "m2mF2kBSY6E",
+        "localUrl": "/videos/m2mF2kBSY6E.mp4",
+        "trackingFile": "songs/m2mF2kBSY6E.json"
+      },
+      {
+        "id": "sLQEunI7p5s",
+        "label": "公式リリックビデオ",
+        "youtubeId": "sLQEunI7p5s",
+        "offsetSec": -2.55,
+        "driftPerSec": 0,
+        "syncCuts": [],
+        "clipStartSec": 0,
+        "clipEndSec": 287.405
+      },
+      {
+        "id": "9NMrFnUjguM",
+        "label": "103期 Fes×LIVE",
+        "youtubeId": "9NMrFnUjguM",
+        "offsetSec": -2.24,
+        "driftPerSec": 0,
+        "syncCuts": [],
+        "clipStartSec": 0,
+        "clipEndSec": 265.152
+      },
+      {
+        "id": "QNESMZEUyi0",
+        "label": "Fes×LIVE 3D",
+        "youtubeId": "QNESMZEUyi0",
+        "offsetSec": -3.32,
+        "driftPerSec": 0,
+        "syncCuts": [],
+        "clipStartSec": 0,
+        "clipEndSec": 271.592
+      }
+    ],
+    "preferLocalVideos": true
   }
 ]

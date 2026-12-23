@@ -7,6 +7,22 @@ function source(id: string): SongVideoSource {
 }
 
 describe("synchronized reference videos", () => {
+  it("keeps the ド！ド！ド！ skeleton when the local recording is missing", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    try {
+      const song = await resolvePracticeVideos(songs.find(s => s.id === "m2mF2kBSY6E")!);
+      const main = song.videos![0];
+      expect(main.localUrl).toBeUndefined();
+      expect(main.youtubeId).toBe(song.id);
+      expect(main.trackingFile).toBe(song.file);
+      for (const video of song.videos!.slice(1)) {
+        expect(videoClipTime(video, song.trimStartSec!).active).toBe(false);
+        expect(videoClipTime(video, song.trimEndSec!).active).toBe(true);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it.each([200, 404])("excludes protected files even with local response %i", async status => {
     const probe = vi.fn(async () => new Response(null, { status, headers: { "Content-Type": "video/mp4" } }));
     vi.stubGlobal("fetch", probe);

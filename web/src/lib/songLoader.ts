@@ -60,6 +60,7 @@ export interface CompactTrack {
   member: string | null;
   data: string;
   absent?: number[];
+  facing?: [firstFrame: number, lastFrame: number, back: boolean][];
 }
 
 export interface CompactSong {
@@ -237,6 +238,23 @@ function decodeTrack(track: CompactTrack, frameCount: number): (DancerObservatio
       pose_stable: (flags & FLAG_STABLE) !== 0,
     };
   }
+  // Apply reviewed ranges before trimming, while indices still match the recording.
+  for (const [first, last, back] of track.facing ?? []) {
+    for (let f = first; f <= last; f++) {
+      const d = out[f];
+      if (!d || d.visible === false) continue;
+      d.facingBack = back;
+      if (d.occluded) continue;
+      const k = d.keypoints;
+      if (d.pose_3d || (k[5][0] < k[6][0]) === back) continue;
+      // A reversed shoulder assignment also reverses the fallback 3D torso.
+      for (const j of [5, 7, 9]) [k[j], k[j + 1]] = [k[j + 1], k[j]];
+      if ((k[11][0] < k[12][0]) !== back) {
+        for (const j of [11, 13, 15]) [k[j], k[j + 1]] = [k[j + 1], k[j]];
+      }
+      d.heading = Math.atan2(-Math.sin(d.heading), -Math.cos(d.heading));
+    }
+  }
   return out;
 }
 
@@ -307,8 +325,9 @@ export async function resolvePracticeVideos(song: SongManifestEntry): Promise<So
         return { ...video, localUrl };
       }
     } catch {
-      return video;
+      // A failed local probe can still fall back to YouTube.
     }
+    if (video.youtubeId && video.localUrl) return { ...video, localUrl: undefined };
     return video;
   }));
   const tracked = videos.find(v => v.id === song.trackingSourceId);

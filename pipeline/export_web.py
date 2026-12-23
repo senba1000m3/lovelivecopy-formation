@@ -111,11 +111,26 @@ def pick_title(doc: dict, video_id: str) -> str:
 
 def build_compact(doc: dict) -> dict:
     frames = doc["frames"]
+    video_id = Path(doc["video"].get("filename") or "").stem
+    review = Path(__file__).parent / "reviewed_facing" / f"{video_id}.json"
+    facing = json.loads(review.read_text(encoding="utf-8")) if review.is_file() else {}
+    if facing and facing.pop("frame_count") != len(frames):
+        raise ValueError(f"Facing review does not match the timeline of {video_id}")
+    hold = facing.pop("opening_hold", None)
+    poses = {}
+    if hold:
+        for member, spec in hold["members"].items():
+            pose = next(d for d in frames[spec["frame"]]["dancers"] if d["member_id"] == member)
+            points = pose["keypoints"].copy()
+            points[7:11] = [[x, y, 1.0] for x, y in spec["elbows_wrists"]]
+            poses[pose["track_id"]] = {**pose, "keypoints": points}
     track_ids = sorted({d["track_id"] for f in frames for d in f["dancers"]})
     encoders = {tid: TrackEncoder() for tid in track_ids}
     presence = {tid: [] for tid in track_ids}
     for index, frame in enumerate(frames):
         by_track = {d["track_id"]: d for d in frame["dancers"]}
+        if hold and hold["first"] <= index <= hold["last"]:
+            by_track.update(poses)
         for tid in track_ids:
             dancer = by_track.get(tid)
             presence[tid].append(0 if dancer is None else 1)
@@ -135,6 +150,8 @@ def build_compact(doc: dict) -> dict:
         }
         if absent:
             track["absent"] = absent
+        if track["member"] in facing:
+            track["facing"] = facing[track["member"]]
         tracks.append(track)
     audio = doc["audio"]
     return {

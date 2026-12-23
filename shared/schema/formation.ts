@@ -88,6 +88,7 @@ export type AnchorKind =
   | "bbox";
 
 export interface DancerObservation {
+  facingBack?: boolean;
   track_id: number;
   member_id: string | null;
   x: number;
