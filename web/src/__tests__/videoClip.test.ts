@@ -14,6 +14,7 @@ describe("synchronized reference videos", () => {
       const main = song.videos![0];
       expect(main.localUrl).toBeUndefined();
       expect(main.youtubeId).toBe(song.id);
+      expect(main.flipped).toBe(true);
       expect(main.trackingFile).toBe(song.file);
       for (const video of song.videos!.slice(1)) {
         expect(videoClipTime(video, song.trimStartSec!).active).toBe(false);

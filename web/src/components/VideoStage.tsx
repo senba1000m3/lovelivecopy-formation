@@ -92,6 +92,7 @@ export function VideoStage({
   onErrorRef.current = onError;
 
   const youtubeId = source.kind === "youtube" ? source.id : null;
+  const mirrorVideo = mirror !== (source.kind === "youtube" && source.flipped === true);
   const fileUrl = source.kind === "file" ? source.url : null;
 
   useEffect(() => {
@@ -247,7 +248,7 @@ export function VideoStage({
     >
       <div ref={zoomRef} className="pointer-events-none absolute inset-0 origin-top-left will-change-transform">
         <div
-          className={`h-full w-full transition-transform duration-150 ${mirror ? "-scale-x-100" : ""}`}
+          className={`h-full w-full transition-transform duration-150 ${mirrorVideo ? "-scale-x-100" : ""}`}
           style={{ opacity: videoOpacity }}
         >
           {source.kind === "youtube" && <div ref={hostRef} className="yt-host h-full w-full" />}

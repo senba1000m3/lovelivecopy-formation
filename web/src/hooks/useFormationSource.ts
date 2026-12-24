@@ -17,7 +17,7 @@ import {
 
 export type VideoSource =
   | { kind: "none" }
-  | { kind: "youtube"; id: string }
+  | { kind: "youtube"; id: string; flipped?: boolean }
   | { kind: "file"; url: string };
 
 export type DocumentOrigin = "song" | "local" | "demo";
@@ -83,7 +83,9 @@ export function useFormationSource(callbacks: SourceCallbacks) {
         document.title = `${entry.title} / ${entry.artist} | Formation Studio`;
         const main = resolved.videos?.[0];
         const url = main?.mediaUrl ?? main?.localUrl;
-        setVideoSource(url ? { kind: "file", url } : { kind: "youtube", id: entry.youtubeId });
+        setVideoSource(url ? { kind: "file", url } : {
+          kind: "youtube", id: entry.youtubeId, flipped: main?.flipped,
+        });
         callbacksRef.current.onDocumentReplaced("song");
       } catch (err) {
         if (token === loadTokenRef.current) {

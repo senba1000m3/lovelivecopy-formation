@@ -147,7 +147,7 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
         ) : (
           <div
             ref={ytHostRef}
-            className={`h-full w-full ${mirror ? "-scale-x-100" : ""}`}
+            className={`h-full w-full ${mirror !== Boolean(source.flipped) ? "-scale-x-100" : ""}`}
           />
         )}
       </div>
