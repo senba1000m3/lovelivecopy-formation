@@ -423,8 +423,8 @@
         "id": "9NMrFnUjguM",
         "label": "103期 Fes×LIVE",
         "youtubeId": "9NMrFnUjguM",
-        "offsetSec": -2.24,
-        "driftPerSec": 0,
+        "offsetSec": -1.84,
+        "driftPerSec": -0.00053,
         "syncCuts": [],
         "clipStartSec": 0,
         "clipEndSec": 265.152

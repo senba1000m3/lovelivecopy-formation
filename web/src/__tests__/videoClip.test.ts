@@ -7,6 +7,12 @@ function source(id: string): SongVideoSource {
 }
 
 describe("synchronized reference videos", () => {
+  it("aligns 103期 Fes×LIVE choreography at the opening turn and final chorus", () => {
+    const fes = source("9NMrFnUjguM");
+    expect(videoClipTime(fes, 6.52).seconds).toBeCloseTo(4.677, 2);
+    expect(videoClipTime(fes, 250).seconds).toBeCloseTo(248.028, 2);
+    expect(videoClipTime(source("QNESMZEUyi0"), 250).seconds).toBeCloseTo(246.68);
+  });
   it("keeps the ド！ド！ド！ skeleton when the local recording is missing", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
     try {
