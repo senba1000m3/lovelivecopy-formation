@@ -223,6 +223,12 @@
   pointer-events: none;
 }
 
+.yt-host.yt-interact iframe {
+  top: 0;
+  height: 100%;
+  pointer-events: auto;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

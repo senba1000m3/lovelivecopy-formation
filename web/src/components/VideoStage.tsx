@@ -1,5 +1,5 @@
 import { labelAt, type LabelBox } from "../lib/memberLabels";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import type { DancerObservation, FormationDocument, Member } from "@shared/schema/formation.ts";
 import type { VideoSource } from "../hooks/useFormationSource";
@@ -92,8 +92,16 @@ export function VideoStage({
   onErrorRef.current = onError;
 
   const youtubeId = source.kind === "youtube" ? source.id : null;
-  const mirrorVideo = mirror !== (source.kind === "youtube" && source.flipped === true);
+  const [inAd, setInAd] = useState(false);
+  const [ytInteract, setYtInteract] = useState(false);
+  const allowYtPointer = source.kind === "youtube" && (inAd || ytInteract);
+  const mirrorVideo = allowYtPointer ? false : mirror !== (source.kind === "youtube" && source.flipped === true);
   const fileUrl = source.kind === "file" ? source.url : null;
+
+  useEffect(() => {
+    setInAd(false);
+    setYtInteract(false);
+  }, [youtubeId, fileUrl]);
 
   useEffect(() => {
     const container = hostRef.current;
@@ -106,7 +114,11 @@ export function VideoStage({
       startSeconds: startSec,
       width: "100%",
       height: "100%",
-      handlers: { ...clockHandlers, onError: (m) => onErrorRef.current(m) },
+      handlers: {
+        ...clockHandlers,
+        onError: (m) => onErrorRef.current(m),
+        onAdChange: (ad) => { if (!cancelled) setInAd(ad); },
+      },
     })
       .then((clock) => {
         if (cancelled) {
@@ -246,12 +258,12 @@ export function VideoStage({
       ref={boxRef}
       className="@container relative mx-auto video-box aspect-video flex-none overflow-hidden rounded-lg bg-black shell:w-[min(100%,calc(100cqh*16/9))]"
     >
-      <div ref={zoomRef} className="pointer-events-none absolute inset-0 origin-top-left will-change-transform">
+      <div ref={zoomRef} className={`${allowYtPointer ? "pointer-events-auto z-10" : "pointer-events-none"} absolute inset-0 origin-top-left will-change-transform`}>
         <div
           className={`h-full w-full transition-transform duration-150 ${mirrorVideo ? "-scale-x-100" : ""}`}
           style={{ opacity: videoOpacity }}
         >
-          {source.kind === "youtube" && <div ref={hostRef} className="yt-host h-full w-full" />}
+          {source.kind === "youtube" && <div ref={hostRef} className={`yt-host h-full w-full ${allowYtPointer ? "yt-interact" : ""}`} />}
           {source.kind === "file" && (
             <video
               ref={videoRef}
@@ -263,6 +275,27 @@ export function VideoStage({
           )}
         </div>
       </div>
+
+      {source.kind === "youtube" && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setYtInteract((v) => !v);
+          }}
+          aria-pressed={allowYtPointer}
+          title="YouTube プレーヤーを直接クリック（広告スキップ・バナーを閉じる）"
+          className={`absolute right-2 top-2 z-20 rounded px-2 py-0.5 text-[11px] font-medium backdrop-blur transition ${
+            inAd
+              ? "bg-amber-500/90 text-black"
+              : ytInteract
+                ? "bg-accent text-fg"
+                : "bg-black/55 text-white/80 hover:bg-black/80 hover:text-white"
+          }`}
+        >
+          {inAd ? "広告中・スキップ可" : ytInteract ? "YT操作中（終了）" : "YT操作"}
+        </button>
+      )}
 
       {source.kind === "none" && (
         <div
@@ -291,7 +324,7 @@ export function VideoStage({
         role="group"
         aria-label="Video. Space plays or pauses. Left and right arrows pick a dancer, Escape clears."
         className={`absolute inset-0 z-10 h-full w-full -outline-offset-2 ${
-          source.kind === "none" ? "pointer-events-none" : showOverlay ? "cursor-crosshair" : "cursor-pointer"
+          source.kind === "none" || allowYtPointer ? "pointer-events-none" : showOverlay ? "cursor-crosshair" : "cursor-pointer"
         }`}
       />
     </div>

@@ -27,9 +27,10 @@ interface Props {
   time: number;
   mirror: boolean;
   options: TrackingOptions;
+  passthrough?: boolean;
 }
 
-export function ReferenceOverlay({ file, media, time, mirror, options }: Props) {
+export function ReferenceOverlay({ file, media, time, mirror, options, passthrough = false }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { doc, failed } = useTrackingFile(file);
   const { focusMemberId, follow, showOverlay, motionEnabled = false } = options;
@@ -72,6 +73,6 @@ export function ReferenceOverlay({ file, media, time, mirror, options }: Props) 
   if (failed) return <span className="absolute left-2 top-2 text-white">追跡データを読み込めません</span>;
   return (
     <canvas ref={canvas} aria-label="メンバー追跡" className="absolute inset-0 z-10 h-full w-full cursor-crosshair"
-      style={{ pointerEvents: showOverlay ? "auto" : "none" }} />
+      style={{ pointerEvents: showOverlay && !passthrough ? "auto" : "none" }} />
   );
 }

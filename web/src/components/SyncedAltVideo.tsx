@@ -22,6 +22,8 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
   const ytHostRef = useRef<HTMLDivElement | null>(null);
   const [clock, setClock] = useState<VideoClock | null>(null);
   const [failed, setFailed] = useState(false);
+  const [inAd, setInAd] = useState(false);
+  const [ytInteract, setYtInteract] = useState(false);
   const lastSeek = useRef(-Infinity);
   const previousTarget = useRef<number | null>(null);
   const driftSince = useRef<number | null>(null);
@@ -57,6 +59,7 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
         onEnded: () => {},
         onDuration: () => {},
         onError: () => { if (!cancelled) setFailed(true); },
+        onAdChange: (ad) => { if (!cancelled) setInAd(ad); },
       },
     }).then((clock) => {
       if (cancelled) {
@@ -119,10 +122,13 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
     return <BilibiliVideo id={source.bilibiliId} label={source.label} time={targetT} rate={rate} playing={shouldPlay} />;
   }
 
+  const isYouTube = !localSrc && Boolean(source.youtubeId);
+  const allowYtPointer = isYouTube && (inAd || ytInteract);
+
   return (
     <div
-      className="relative h-full w-full cursor-pointer overflow-hidden bg-black"
-      onClick={() => onTogglePlay?.()}
+      className={`relative h-full w-full overflow-hidden bg-black ${allowYtPointer ? "" : "cursor-pointer"}`}
+      onClick={() => { if (!allowYtPointer) onTogglePlay?.(); }}
     >
       {failed && !localSrc && (
         <div className="absolute inset-0 z-10 grid place-items-center bg-black text-sm text-white">
@@ -134,7 +140,7 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
           {wait ? `映像開始まであと${wait}秒` : "映像は終了しました"}
         </div>
       )}
-      <div ref={media} className="pointer-events-none absolute inset-0 origin-top-left" style={{ opacity: videoOpacity }}>
+      <div ref={media} className={`${allowYtPointer ? "pointer-events-auto z-10" : "pointer-events-none"} absolute inset-0 origin-top-left`} style={{ opacity: videoOpacity }}>
         {localSrc ? (
           <video
             ref={videoRef}
@@ -147,16 +153,37 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
         ) : (
           <div
             ref={ytHostRef}
-            className={`h-full w-full ${mirror !== Boolean(source.flipped) ? "-scale-x-100" : ""}`}
+            className={`h-full w-full ${!allowYtPointer && mirror !== Boolean(source.flipped) ? "-scale-x-100" : ""}`}
           />
         )}
       </div>
+      {isYouTube && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setYtInteract((v) => !v);
+          }}
+          aria-pressed={allowYtPointer}
+          title="YouTube プレーヤーを直接クリック（広告スキップ・バナーを閉じる）"
+          className={`absolute right-2 top-2 z-20 rounded px-2 py-0.5 text-[11px] font-medium backdrop-blur transition ${
+            inAd
+              ? "bg-amber-500/90 text-black"
+              : ytInteract
+                ? "bg-accent text-fg"
+                : "bg-black/55 text-white/80 hover:bg-black/80 hover:text-white"
+          }`}
+        >
+          {inAd ? "広告中・スキップ可" : ytInteract ? "YT操作中（終了）" : "YT操作"}
+        </button>
+      )}
       {source.trackingFile && (
         <ReferenceOverlay
           file={source.trackingFile}
           media={media}
           options={tracking}
           mirror={mirror}
+          passthrough={allowYtPointer}
           time={!shouldPlay ? targetT : localSrc ? videoRef.current?.currentTime ?? targetT : clock?.now() ?? targetT}
         />
       )}

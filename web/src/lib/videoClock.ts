@@ -3,6 +3,7 @@ export interface VideoClockHandlers {
   onEnded: () => void;
   onDuration: (durationSec: number) => void;
   onError: (message: string) => void;
+  onAdChange?: (inAd: boolean) => void;
 }
 
 export interface VideoClock {
@@ -46,6 +47,7 @@ interface YTPlayer {
   unMute: () => void;
   destroy: () => void;
   unloadModule?: (module: string) => void;
+  getVideoData?: () => { video_id?: string };
 }
 
 interface YTPlayerOptions {
@@ -128,6 +130,38 @@ export async function createYouTubeClock({
   let advancing = false;
   let rate = 1;
   let wantPaused = true;
+  let inAd = false;
+  let pendingSeek: number | null = null;
+
+  const syncAdState = (target: YTPlayer | null): boolean => {
+    let adNow = false;
+    try {
+      const curId = target?.getVideoData?.()?.video_id;
+      if (curId && curId !== videoId) adNow = true;
+    } catch {
+    }
+    if (adNow !== inAd) {
+      inAd = adNow;
+      handlers.onAdChange?.(inAd);
+      if (inAd) {
+        advancing = false;
+      } else if (target) {
+        const dur = target.getDuration();
+        if (Number.isFinite(dur) && dur > 0) handlers.onDuration(dur);
+        if (pendingSeek !== null) {
+          const t = pendingSeek;
+          pendingSeek = null;
+          target.seekTo(t, true);
+          estimate = t;
+        } else {
+          estimate = target.getCurrentTime();
+        }
+        lastRaw = target.getCurrentTime();
+        lastWall = performance.now();
+      }
+    }
+    return inAd;
+  };
 
   const ready = new Promise<void>((resolve, reject) => {
     player = new YT.Player(host, {
@@ -152,6 +186,10 @@ export async function createYouTubeClock({
           resolve();
         },
         onStateChange: ({ data }) => {
+          if (syncAdState(player)) {
+            if (wantPaused && data === YT_STATE_PLAYING) player?.pauseVideo();
+            return;
+          }
           if (wantPaused && (data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING)) {
             if (data === YT_STATE_PLAYING) player?.pauseVideo();
             return;
@@ -172,9 +210,13 @@ export async function createYouTubeClock({
   });
   await ready;
   const p = player as unknown as YTPlayer;
-  handlers.onDuration(p.getDuration());
+  if (!syncAdState(p)) handlers.onDuration(p.getDuration());
 
   const now = () => {
+    if (syncAdState(p)) {
+      lastWall = performance.now();
+      return estimate;
+    }
     const wall = performance.now();
     if (advancing) estimate += ((wall - lastWall) / 1000) * rate;
     lastWall = wall;
@@ -191,7 +233,7 @@ export async function createYouTubeClock({
   return {
     kind: "youtube",
     now,
-    duration: () => p.getDuration(),
+    duration: () => (inAd ? 0 : p.getDuration()),
     play: () => {
       wantPaused = false;
       p.playVideo();
@@ -202,6 +244,13 @@ export async function createYouTubeClock({
       p.pauseVideo();
     },
     seek: (t) => {
+      if (syncAdState(p)) {
+        pendingSeek = t;
+        estimate = t;
+        lastWall = performance.now();
+        return;
+      }
+      pendingSeek = null;
       p.seekTo(t, true);
       estimate = t;
       lastRaw = p.getCurrentTime();
