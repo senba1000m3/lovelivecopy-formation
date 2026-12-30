@@ -1,4 +1,5 @@
 import { syncMutedVideo } from "../lib/syncMutedVideo";
+import { useMutedYouTube } from "../hooks/useMutedYouTube";
 import { labelAt, type LabelBox } from "../lib/memberLabels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
@@ -101,7 +102,13 @@ export function VideoStage({
   const youtubeId = source.kind === "youtube" ? source.id : null;
   const [inAd, setInAd] = useState(false);
   const [ytInteract, setYtInteract] = useState(false);
-  const allowYtPointer = source.kind === "youtube" && (inAd || ytInteract);
+  const delayed = useMutedYouTube(
+    delayVideo && youtubeId ? youtubeId : undefined, startSec + timeSec,
+    !inAd && !ytInteract, playing && timeSec > 0, rate, true,
+  );
+  const showDelayed = delayVideo && !inAd && !ytInteract && !!delayed.clock && !delayed.failed;
+  const adVisible = inAd || (showDelayed && delayed.inAd);
+  const allowYtPointer = source.kind === "youtube" && (adVisible || ytInteract);
   const mirrorVideo = allowYtPointer ? false : mirror !== (source.kind === "youtube" && source.flipped === true);
   const fileUrl = source.kind === "file" ? source.url : null;
 
@@ -282,7 +289,16 @@ export function VideoStage({
           className={`h-full w-full transition-transform duration-150 ${mirrorVideo ? "-scale-x-100" : ""}`}
           style={{ opacity: videoOpacity }}
         >
-          {source.kind === "youtube" && <div ref={hostRef} className={`yt-host h-full w-full ${allowYtPointer ? "yt-interact" : ""}`} />}
+          {source.kind === "youtube" && (
+            <div className="relative h-full w-full">
+              <div ref={hostRef} className={`yt-host h-full w-full ${allowYtPointer ? "yt-interact" : ""}`} />
+              {delayVideo && (
+                <div className={`absolute inset-0 bg-black ${showDelayed ? "" : "invisible"}`}>
+                  <div ref={delayed.ytHostRef} className={`yt-host h-full w-full ${delayed.inAd ? "yt-interact" : ""}`} />
+                </div>
+              )}
+            </div>
+          )}
           {source.kind === "file" && (
             <video
               hidden={delayVideo}
@@ -310,17 +326,20 @@ export function VideoStage({
           aria-pressed={allowYtPointer}
           title="YouTube プレーヤーを直接クリック（広告スキップ・バナーを閉じる）"
           className={`absolute right-2 top-2 z-20 rounded px-2 py-0.5 text-[11px] font-medium backdrop-blur transition ${
-            inAd
+            adVisible
               ? "bg-amber-500/90 text-black"
               : ytInteract
                 ? "bg-accent text-fg"
                 : "bg-black/55 text-white/80 hover:bg-black/80 hover:text-white"
           }`}
         >
-          {inAd ? "広告中・スキップ可" : ytInteract ? "YT操作中（終了）" : "YT操作"}
+          {adVisible ? "広告中・スキップ可" : ytInteract ? "YT操作中（終了）" : "YT操作"}
         </button>
       )}
 
+      {delayVideo && youtubeId && delayed.failed && (
+        <span className="absolute left-2 top-2 z-20 bg-black/80 p-1 text-xs text-white">映像の遅延補正を開始できませんでした</span>
+      )}
       {source.kind === "none" && (
         <div
           role="status"

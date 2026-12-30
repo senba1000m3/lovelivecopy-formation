@@ -375,8 +375,7 @@ export function App() {
   const camPath = follow ? focusCamPath : null;
   const stageBounds = useMemo(() => computeStageYBounds(doc), [doc]);
   const trackIds = useMemo(() => collectTrackIds(doc), [doc]);
-  const canDelay = source.videoSource.kind === "file";
-  const delayMs = canDelay ? videoDelayMs : 0;
+  const delayMs = source.videoSource.kind === "none" ? 0 : videoDelayMs;
   const visualTime = Math.max(0, currentTime - (playback.isPlaying ? delayMs * playback.playbackRate / 1000 : 0));
   const dancers = useMemo(() => interpolateDancersAtTime(doc, visualTime), [doc, visualTime]);
   const trailsByTrack = useMemo(() => collectTrailsByTrack(doc, visualTime, 1.5), [doc, visualTime]);
@@ -612,6 +611,7 @@ export function App() {
         <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
           {matchedVideo ? (
             <SyncedAltVideo
+              compensate={delayMs > 0}
               key={`${idx}_${matchedVideo.id}`}
               source={matchedVideo}
               referenceClock={referenceClock}
@@ -736,7 +736,7 @@ export function App() {
           ref={playerColumnRef}
           className={`flex flex-col shell:min-h-0 ${isFullscreen ? "relative h-screen w-screen gap-2 bg-black p-2" : isPopout ? "min-h-0 flex-1 gap-2" : "gap-3"}`}
         >
-          {testingSync && <SyncTest initialMs={videoDelayMs} canDelay={canDelay}
+          {testingSync && <SyncTest initialMs={videoDelayMs}
             onApply={setVideoDelayMs} onClose={() => setTestingSync(false)} />}
           <dialog ref={lockDialog} key={headerSong?.id} className="m-auto w-[min(90vw,22rem)] rounded-xl border border-edge bg-surface p-5 text-fg backdrop:bg-black/60"
             aria-label="映像のロック解除" onClose={e => e.currentTarget.querySelector("form")?.reset()}>
@@ -924,14 +924,12 @@ export function App() {
                       </label>
                       <label className="flex items-center gap-2 text-xs text-soft">
                         <span className="w-16 shrink-0 text-mute">音ズレ補正</span>
-                        <input type="range" min={0} max={500} step={10} value={delayMs}
-                          disabled={!canDelay} aria-label="音ズレ補正" className="min-w-0 flex-1 accent-amber-400"
+                        <input type="range" min={0} max={500} step={10} value={videoDelayMs}
+                          aria-label="音ズレ補正" className="min-w-0 flex-1 accent-amber-400"
                           onChange={e => setVideoDelayMs(Number(e.target.value))} />
-                        <span className="w-12 text-right font-mono tabular-nums">{delayMs} ms</span>
+                        <span className="w-12 text-right font-mono tabular-nums">{videoDelayMs} ms</span>
                       </label>
-                      <p className="text-[11px] text-mute">{canDelay
-                        ? "音が遅れて聞こえる場合は、映像と骨格を遅らせます。"
-                        : "主映像がMP4のときに使えます。"}</p>
+                      <p className="text-[11px] text-mute">音が遅れて聞こえるときは、映像と骨格を遅らせます。</p>
                       {syncTestButton}
                     </div>
                   )}
@@ -1066,6 +1064,7 @@ export function App() {
                   if (matchedVideo) {
                     return (
                       <SyncedAltVideo
+                        compensate={delayMs > 0}
                         key={`slot1_${matchedVideo.id}`}
                         source={matchedVideo}
                         referenceClock={referenceClock}

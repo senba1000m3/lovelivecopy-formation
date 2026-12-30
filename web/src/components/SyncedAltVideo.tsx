@@ -1,10 +1,12 @@
 import { syncMutedVideo } from "../lib/syncMutedVideo";
 import { useEffect, useRef, useState } from "react";
 import { baseUrl, videoClipTime, type SongVideoSource } from "../lib/songLoader";
-import { createYouTubeClock, type VideoClock } from "../lib/videoClock";
+import { useMutedYouTube } from "../hooks/useMutedYouTube";
+import type { VideoClock } from "../lib/videoClock";
 import { ReferenceOverlay, type TrackingOptions } from "./ReferenceOverlay";
 
 interface SyncedAltVideoProps {
+  compensate: boolean;
   tracking: TrackingOptions;
   source: SongVideoSource;
   currentTime: number;
@@ -16,23 +18,22 @@ interface SyncedAltVideoProps {
   onTogglePlay?: () => void;
 }
 
-export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tracking, referenceClock, videoOpacity = 1, onTogglePlay }: SyncedAltVideoProps) {
+export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tracking, referenceClock, videoOpacity = 1, onTogglePlay, compensate }: SyncedAltVideoProps) {
   const media = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const offsetSec = source.offsetSec ?? 0;
-  const ytHostRef = useRef<HTMLDivElement | null>(null);
-  const [clock, setClock] = useState<VideoClock | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [inAd, setInAd] = useState(false);
   const [ytInteract, setYtInteract] = useState(false);
   const lastSeek = useRef(-Infinity);
   const previousTarget = useRef<number | null>(null);
-  const driftSince = useRef<number | null>(null);
   const { seconds: targetT, active, wait } = videoClipTime(source, currentTime, offsetSec);
   const shouldPlay = active && playing;
   const localSrc = source.mediaUrl ?? (source.localUrl
     ? (/^(https?:|blob:|\/)/.test(source.localUrl) ? source.localUrl : baseUrl(source.localUrl))
     : null);
+
+  const { ytHostRef, clock, failed, inAd } = useMutedYouTube(
+    localSrc ? undefined : source.youtubeId, targetT, active, playing, rate, compensate,
+  );
 
   useEffect(() => {
     if (!referenceClock || !source.trackingFile || failed) return;
@@ -46,39 +47,6 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
   }, [source.id, source.trackingFile, localSrc, clock, referenceClock, failed]);
 
   useEffect(() => {
-    if (localSrc || !source.youtubeId || !ytHostRef.current) return;
-    let cancelled = false;
-    let created: VideoClock | null = null;
-    void createYouTubeClock({
-      container: ytHostRef.current,
-      videoId: source.youtubeId,
-      width: "100%",
-      height: "100%",
-      startSeconds: targetT,
-      handlers: {
-        onPlayingChange: () => {},
-        onEnded: () => {},
-        onDuration: () => {},
-        onError: () => { if (!cancelled) setFailed(true); },
-        onAdChange: (ad) => { if (!cancelled) setInAd(ad); },
-      },
-    }).then((clock) => {
-      if (cancelled) {
-        clock.destroy();
-        return;
-      }
-      created = clock;
-      clock.setMuted(true);
-      setClock(clock);
-    }).catch(() => { if (!cancelled) setFailed(true); });
-    return () => {
-      cancelled = true;
-      created?.destroy();
-    };
-  }, [source.youtubeId, localSrc]);
-
-  useEffect(() => {
-    const now = performance.now();
     const previous = previousTarget.current;
     previousTarget.current = targetT;
     const timelineJump = previous === null || targetT < previous - 0.1 || targetT > previous + 0.35;
@@ -87,26 +55,7 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
       syncMutedVideo(videoRef.current, targetT, shouldPlay, rate, lastSeek, immediate);
       return;
     }
-    if (!clock || !active) return;
-    const drift = Math.abs(clock.now() - targetT);
-    if (drift <= (shouldPlay ? 0.15 : 0.05)) {
-      driftSince.current = null;
-      return;
-    }
-    // Give the iframe time to report playback after buffering or seeking.
-    driftSince.current ??= now;
-    if (!immediate && (now - lastSeek.current < 1500 || now - driftSince.current < 350)) return;
-    clock.seek(targetT);
-    lastSeek.current = now;
-    driftSince.current = null;
-  }, [clock, localSrc, targetT, active, shouldPlay, rate]);
-
-  useEffect(() => {
-    if (!clock || localSrc) return;
-    clock.setRate(rate);
-    if (shouldPlay) clock.play();
-    else clock.pause();
-  }, [clock, localSrc, shouldPlay, rate]);
+  }, [localSrc, targetT, shouldPlay, rate]);
 
   if (!localSrc && source.bilibiliId) {
     return <BilibiliVideo id={source.bilibiliId} label={source.label} time={targetT} rate={rate} playing={shouldPlay} />;

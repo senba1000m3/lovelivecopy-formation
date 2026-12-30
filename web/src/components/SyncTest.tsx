@@ -3,12 +3,11 @@ import { baseUrl } from "../lib/songLoader";
 
 interface Props {
   initialMs: number;
-  canDelay: boolean;
   onApply: (ms: number) => void;
   onClose: () => void;
 }
 
-export function SyncTest({ initialMs, canDelay, onApply, onClose }: Props) {
+export function SyncTest({ initialMs, onApply, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const audio = useRef<HTMLAudioElement>(null);
   const dot = useRef<HTMLDivElement>(null);
@@ -64,7 +63,6 @@ export function SyncTest({ initialMs, canDelay, onApply, onClose }: Props) {
       <input id="test-delay" className="my-2 w-full accent-amber-400" type="range"
         min={0} max={500} step={10} value={ms} onChange={e => setMs(Number(e.target.value))} />
       <p className="text-xs text-soft">音が遅ければ右へ、早ければ左へ。</p>
-      {!canDelay && <p className="mt-2 text-xs text-soft">保存した補正値は主映像がMP4のときに適用されます。</p>}
       <div className="mt-5 flex items-center gap-2 text-sm">
         <button type="button" className="mr-auto text-mute" onClick={() => setMs(0)}>リセット</button>
         <button type="button" className="btn btn-secondary" onClick={() => dialog.current?.close()}>キャンセル</button>
