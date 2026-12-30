@@ -459,6 +459,10 @@ export function App() {
   const startSec = source.song?.trimStartSec ?? 0;
   // Keep the overlay on the original YouTube frame. Independent views use visualTime.
   const youtubeMain = source.videoSource.kind === "youtube";
+  const videoLabel = (video: SongVideoSource) => {
+    const type = video.mediaUrl ? "クラウド" : video.localUrl ? "MP4" : video.youtubeId ? "YouTube" : "";
+    return type ? `${video.label} · ${type}` : video.label;
+  };
   const mainTime = youtubeMain ? currentTime : visualTime;
   const mainDancers = useMemo(
     () => slot1Choice === "main" && mainTime !== visualTime ? interpolateDancersAtTime(doc, mainTime) : dancers,
@@ -495,15 +499,15 @@ export function App() {
     return (
       <>
         {(trackedVideos.length > 0 || (isSlot1 && !useLiveClock)) && <optgroup label="追跡あり">
-          {isSlot1 && !useLiveClock && <option value="main">{separateTracking ? "ローカル映像" : songVideos[0]?.label ?? "定点カメラ"}</option>}
+          {isSlot1 && !useLiveClock && <option value="main">{separateTracking ? "ローカル映像" : songVideos[0] ? videoLabel(songVideos[0]) : "定点カメラ"}</option>}
           {trackedVideos.map((v) => (
-            <option key={v.id} value={v.id}>{v.label}</option>
+            <option key={v.id} value={v.id}>{videoLabel(v)}</option>
           ))}
         </optgroup>}
         {plainVideos.length > 0 && (
           <optgroup label="通常映像">
             {plainVideos.map((v) => (
-              <option key={v.id} value={isSlot1 && useLiveClock && v === songVideos[0] ? "main" : v.id}>{v.label}</option>
+              <option key={v.id} value={isSlot1 && useLiveClock && v === songVideos[0] ? "main" : v.id}>{videoLabel(v)}</option>
             ))}
           </optgroup>
         )}
@@ -535,12 +539,16 @@ export function App() {
     if (skeleton) return skeleton;
     if (chosen === "radar" || chosen === "3d") return chosen;
     if (chosen && findVideo(chosen)) return chosen;
-    if (separateTracking) {
-      if (idx === 0) return slot1Choice === "skeleton" ? songVideos[0].id : "skeleton";
-      if (songVideos[idx]) return songVideos[idx].id;
-    }
-    if (songVideos[idx + 1]) return songVideos[idx + 1].id;
-    return idx === 2 ? "3d" : "radar";
+    // Only start another YouTube player when the user explicitly selects it.
+    const direct = songVideos.slice(1).filter(v =>
+      (v.localUrl || v.mediaUrl) && v.id !== slot1Choice && !slotChoices.includes(v.id));
+    const defaults = [
+      ...(slot1Choice === "skeleton" && songVideos[0] && !youtubeMain ? [songVideos[0].id] : []),
+      ...direct.map(v => v.id),
+      "skeleton", "radar", "3d",
+    ].filter(id => id !== slot1Choice && !slotChoices.includes(id));
+    const emptyIndex = slotChoices.slice(0, idx).filter(id => !id).length;
+    return defaults[emptyIndex] ?? "radar";
   };
   const setSlot = (idx: 0 | 1 | 2, value: string) => {
     setSlotChoices((prev) => {
