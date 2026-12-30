@@ -1,3 +1,4 @@
+import { syncMutedVideo } from "../lib/syncMutedVideo";
 import { useEffect, useRef, useState } from "react";
 import { baseUrl, videoClipTime, type SongVideoSource } from "../lib/songLoader";
 import { createYouTubeClock, type VideoClock } from "../lib/videoClock";
@@ -83,18 +84,7 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
     const timelineJump = previous === null || targetT < previous - 0.1 || targetT > previous + 0.35;
     const immediate = !shouldPlay || timelineJump;
     if (localSrc && videoRef.current) {
-      const v = videoRef.current;
-      const error = targetT - v.currentTime;
-      const jump = Math.abs(error) > (shouldPlay ? 0.14 : 0.008);
-      const correction = shouldPlay && !jump ? Math.max(-0.05, Math.min(0.05, error * 0.7)) : 0;
-      const speed = rate * (1 + correction);
-      if (Math.abs(v.playbackRate - speed) > 0.003) v.playbackRate = speed;
-      if (jump && (immediate || (!v.seeking && now - lastSeek.current > 1000))) {
-        v.currentTime = targetT;
-        lastSeek.current = now;
-      }
-      if (shouldPlay && v.paused) void v.play().catch(() => {});
-      else if (!shouldPlay && !v.paused) v.pause();
+      syncMutedVideo(videoRef.current, targetT, shouldPlay, rate, lastSeek, immediate);
       return;
     }
     if (!clock || !active) return;

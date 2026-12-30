@@ -1,3 +1,4 @@
+import { syncMutedVideo } from "../lib/syncMutedVideo";
 import { labelAt, type LabelBox } from "../lib/memberLabels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
@@ -22,6 +23,9 @@ import { followTransform, viewRect, type CropPath } from "../lib/cropPath";
 
 interface VideoStageProps {
   startSec: number;
+  delayVideo: boolean;
+  playing: boolean;
+  rate: number;
   source: VideoSource;
   loading: boolean;
   doc: FormationDocument;
@@ -51,6 +55,9 @@ interface VideoStageProps {
 
 export function VideoStage({
   startSec,
+  delayVideo,
+  playing,
+  rate,
   source,
   loading,
   doc,
@@ -150,6 +157,18 @@ export function VideoStage({
       onClockRef.current(null);
     };
   }, [clockHandlers, fileUrl, startSec]);
+
+  const delayedRef = useRef<HTMLVideoElement>(null);
+  const lastSeek = useRef(-Infinity);
+  const previousTime = useRef<number | null>(null);
+  useEffect(() => {
+    const delayed = delayedRef.current;
+    const prev = previousTime.current;
+    previousTime.current = delayed ? timeSec : null;
+    if (!delayed) return;
+    const jump = prev === null || timeSec < prev - 0.1 || timeSec > prev + 0.35;
+    syncMutedVideo(delayed, startSec + timeSec, playing && timeSec > 0, rate, lastSeek, jump || !playing);
+  }, [delayVideo, fileUrl, startSec, timeSec, playing, rate]);
 
   const geometryAt = (rect: { width: number; height: number }): OverlayGeometry => {
     const video = videoRef.current;
@@ -266,12 +285,17 @@ export function VideoStage({
           {source.kind === "youtube" && <div ref={hostRef} className={`yt-host h-full w-full ${allowYtPointer ? "yt-interact" : ""}`} />}
           {source.kind === "file" && (
             <video
+              hidden={delayVideo}
               ref={videoRef}
               src={source.url}
               playsInline
               preload="auto"
               className="h-full w-full object-contain"
             />
+          )}
+          {delayVideo && fileUrl && (
+            <video ref={delayedRef} src={fileUrl} muted playsInline preload="auto"
+              className="h-full w-full object-contain" />
           )}
         </div>
       </div>

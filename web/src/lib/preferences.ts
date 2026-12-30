@@ -6,6 +6,7 @@ export interface ViewerPreferences {
   backShade: boolean;
   follow: boolean;
   splitMode: 1 | 2 | 4;
+  videoDelayMs: number;
   videoOpacity: number;
   skeletonOpacity: number;
   skeletonScale: number;
@@ -31,6 +32,7 @@ export const DEFAULT_VIEWER_PREFERENCES: ViewerPreferences = {
   backShade: true,
   follow: true,
   splitMode: 1,
+  videoDelayMs: 0,
   videoOpacity: 1,
   skeletonOpacity: 1,
   skeletonScale: 1,
@@ -63,6 +65,7 @@ export function loadViewerPreferences(storage: Pick<Storage, "getItem"> | undefi
       backShade: typeof parsed.backShade === "boolean" ? parsed.backShade : d.backShade,
       follow: typeof parsed.follow === "boolean" ? parsed.follow : d.follow,
       splitMode: parsed.splitMode === 2 ? 2 : parsed.splitMode === 4 ? 4 : 1,
+      videoDelayMs: clamp(parsed.videoDelayMs as number, 0, 500, d.videoDelayMs),
       videoOpacity: clamp(parsed.videoOpacity as number, 0, 1, d.videoOpacity),
       skeletonOpacity: clamp(parsed.skeletonOpacity as number, 0, 1, d.skeletonOpacity),
       skeletonScale: clamp(parsed.skeletonScale as number, 0.4, 3, d.skeletonScale),

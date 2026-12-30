@@ -6,6 +6,7 @@ import {
   saveViewerPreferences,
 } from "./lib/preferences";
 import { AddVideo } from "./components/AddVideo";
+import { SyncTest } from "./components/SyncTest";
 import { Lock, LockOpen, ExternalLink, Columns2, Eye, EyeOff, FlipHorizontal2, Focus, Grid2x2, Maximize2, Minimize2, Pause, Play, SlidersHorizontal, Square, Volume1, Volume2, VolumeX } from "lucide-react";
 import { type ComponentProps, useEffect, useMemo, useRef, useState } from "react";
 import { buildCropPath } from "./lib/cropPath";
@@ -80,6 +81,7 @@ export function App() {
     const p = new URLSearchParams(window.location.search).get("split");
     return p === "2" ? 2 : p === "4" ? 4 : p === "1" ? 1 : initialPrefs.splitMode;
   });
+  const [videoDelayMs, setVideoDelayMs] = useState(initialPrefs.videoDelayMs);
   const [videoOpacity, setVideoOpacity] = useState(initialPrefs.videoOpacity);
   const [skeletonOpacity, setSkeletonOpacity] = useState(initialPrefs.skeletonOpacity);
   const [skeletonScale, setSkeletonScale] = useState(initialPrefs.skeletonScale);
@@ -102,11 +104,13 @@ export function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const borderless = hideSlotHeaders;
   const [slidersOpen, setSlidersOpen] = useState(false);
+  const [testingSync, setTestingSync] = useState(false);
   const slidersRef = useRef<HTMLDivElement | null>(null);
   const isPopout = useMemo(() => new URLSearchParams(window.location.search).get("popout") === "1", []);
   const syncChannelRef = useRef<BroadcastChannel | null>(null);
 
   const playerColumnRef = useRef<HTMLDivElement | null>(null);
+  const [firstViewport, setFirstViewport] = useState<HTMLDivElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
   const replacedRef = useRef<(kind: "song" | "json" | "demo") => void>(() => {});
@@ -142,6 +146,7 @@ export function App() {
       backShade,
       follow,
       splitMode,
+      videoDelayMs,
       videoOpacity,
       skeletonOpacity,
       skeletonScale,
@@ -157,6 +162,7 @@ export function App() {
     backShade,
     follow,
     splitMode,
+    videoDelayMs,
     videoOpacity,
     skeletonOpacity,
     skeletonScale,
@@ -211,6 +217,7 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (testingSync) return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === "TEXTAREA" || tag === "SELECT") return;
@@ -224,7 +231,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [playback]);
+  }, [playback, testingSync]);
 
   useEffect(() => {
     if (typeof BroadcastChannel === "undefined") return;
@@ -247,6 +254,7 @@ export function App() {
             backShade?: boolean;
             follow: boolean;
             focusMemberId: string | null;
+            videoDelayMs: number;
             videoOpacity: number;
             skeletonOpacity: number;
             skeletonScale: number;
@@ -265,6 +273,7 @@ export function App() {
         if (typeof msg.backShade === "boolean") setBackShade(msg.backShade);
         setFollow(msg.follow);
         setFocusMemberId(msg.focusMemberId);
+        setVideoDelayMs(msg.videoDelayMs ?? 0);
         setVideoOpacity(msg.videoOpacity);
         setSkeletonOpacity(msg.skeletonOpacity ?? 1);
         setSkeletonScale(msg.skeletonScale);
@@ -293,6 +302,7 @@ export function App() {
       backShade,
       follow,
       focusMemberId,
+      videoDelayMs,
       videoOpacity,
       skeletonOpacity,
       skeletonScale,
@@ -309,6 +319,7 @@ export function App() {
     backShade,
     follow,
     focusMemberId,
+    videoDelayMs,
     videoOpacity,
     skeletonOpacity,
     skeletonScale,
@@ -364,8 +375,11 @@ export function App() {
   const camPath = follow ? focusCamPath : null;
   const stageBounds = useMemo(() => computeStageYBounds(doc), [doc]);
   const trackIds = useMemo(() => collectTrackIds(doc), [doc]);
-  const dancers = useMemo(() => interpolateDancersAtTime(doc, currentTime), [doc, currentTime]);
-  const trailsByTrack = useMemo(() => collectTrailsByTrack(doc, currentTime, 1.5), [doc, currentTime]);
+  const canDelay = source.videoSource.kind === "file";
+  const delayMs = canDelay ? videoDelayMs : 0;
+  const visualTime = Math.max(0, currentTime - (playback.isPlaying ? delayMs * playback.playbackRate / 1000 : 0));
+  const dancers = useMemo(() => interpolateDancersAtTime(doc, visualTime), [doc, visualTime]);
+  const trailsByTrack = useMemo(() => collectTrailsByTrack(doc, visualTime, 1.5), [doc, visualTime]);
 
   const headerSong = source.loading ? (source.pendingSong ?? source.song) : source.song;
   const { title, subtitle } = describeTitle(
@@ -378,6 +392,14 @@ export function App() {
         : doc.video.title || "Local project",
   );
   const togglePlay = source.loading ? () => {} : playback.togglePlay;
+  const syncTestButton = (
+    <button type="button" className="btn btn-secondary text-xs" onClick={() => {
+      if (playback.isPlaying) togglePlay();
+      setSlidersOpen(false);
+      setTestingSync(true);
+    }}>同期テスト</button>
+  );
+
 
   const onFile = (handler: (file: File) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -442,7 +464,7 @@ export function App() {
     };
     const video = skeletonSource(choice);
     if (!video) {
-      return <SkeletonStage {...props} doc={doc} dancers={dancers} timeSec={currentTime}
+      return <SkeletonStage {...props} doc={doc} dancers={dancers} timeSec={visualTime}
         followPath={follow ? focusCamPath : null} />;
     }
     const live = referenceClock.current;
@@ -452,7 +474,7 @@ export function App() {
         {...props}
         source={video}
         follow={follow}
-        timeSec={currentTime + startSec}
+        timeSec={visualTime + startSec}
         liveTime={playback.isPlaying && live?.id === video.id ? live.clock.now() : undefined}
       />
     );
@@ -603,7 +625,7 @@ export function App() {
                 backShade,
                 onSelectTrack: handlePickDancerInVideo,
               }}
-              currentTime={currentTime + startSec}
+              currentTime={visualTime + startSec}
               playing={playback.isPlaying}
               rate={playback.playbackRate}
               mirror={mirror}
@@ -616,7 +638,7 @@ export function App() {
               doc={doc}
               stageBounds={stageBounds}
               dancers={dancers}
-              timeSec={currentTime}
+              timeSec={visualTime}
               trailsByTrack={trailsByTrack}
               memberById={memberById}
               focusMemberId={focusMemberId}
@@ -712,8 +734,10 @@ export function App() {
       >
         <div
           ref={playerColumnRef}
-          className={`flex flex-col shell:min-h-0 ${isFullscreen ? "h-screen w-screen gap-2 bg-black p-2" : isPopout ? "min-h-0 flex-1 gap-2" : "gap-3"}`}
+          className={`flex flex-col shell:min-h-0 ${isFullscreen ? "relative h-screen w-screen gap-2 bg-black p-2" : isPopout ? "min-h-0 flex-1 gap-2" : "gap-3"}`}
         >
+          {testingSync && <SyncTest initialMs={videoDelayMs} canDelay={canDelay}
+            onApply={setVideoDelayMs} onClose={() => setTestingSync(false)} />}
           <dialog ref={lockDialog} key={headerSong?.id} className="m-auto w-[min(90vw,22rem)] rounded-xl border border-edge bg-surface p-5 text-fg backdrop:bg-black/60"
             aria-label="映像のロック解除" onClose={e => e.currentTarget.querySelector("form")?.reset()}>
             <form className="grid gap-3" onSubmit={async e => {
@@ -795,6 +819,7 @@ export function App() {
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
+              {isFullscreen && syncTestButton}
               {isFullscreen ? (
                 <>
                   <label className="flex items-center gap-1.5 text-xs text-soft">
@@ -848,7 +873,7 @@ export function App() {
                     aria-expanded={slidersOpen}
                     aria-pressed={slidersOpen}
                     className="btn btn-secondary flex shrink-0 items-center gap-1 px-2 py-1 text-xs"
-                    title="映像透明度・骨格透明度・骨格太さを調整"
+                    title="映像・骨格・音ズレ補正を調整"
                   >
                     <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>調整</span>
@@ -897,6 +922,17 @@ export function App() {
                         />
                         <span className="w-9 text-right font-mono text-[11px] tabular-nums">{skeletonScale.toFixed(1)}x</span>
                       </label>
+                      <label className="flex items-center gap-2 text-xs text-soft">
+                        <span className="w-16 shrink-0 text-mute">音ズレ補正</span>
+                        <input type="range" min={0} max={500} step={10} value={delayMs}
+                          disabled={!canDelay} aria-label="音ズレ補正" className="min-w-0 flex-1 accent-amber-400"
+                          onChange={e => setVideoDelayMs(Number(e.target.value))} />
+                        <span className="w-12 text-right font-mono tabular-nums">{delayMs} ms</span>
+                      </label>
+                      <p className="text-[11px] text-mute">{canDelay
+                        ? "音が遅れて聞こえる場合は、映像と骨格を遅らせます。"
+                        : "主映像がMP4のときに使えます。"}</p>
+                      {syncTestButton}
                     </div>
                   )}
                 </div>
@@ -991,7 +1027,7 @@ export function App() {
                   {renderViewSelector(null, slot1Choice)}
                 </div>
               )}
-              <div className={splitMode === 1 ? "relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-black shell:[container-type:size]" : "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"}>
+              <div ref={setFirstViewport} className={splitMode === 1 ? "relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden bg-black shell:[container-type:size]" : "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-black"}>
                 <div className={slot1Choice !== "main" ? "hidden" : splitMode === 1 ? "contents" : "flex h-full w-full items-center justify-center"}>
                   <VideoStage
                     startSec={startSec + (useLiveClock ? songVideos[0]?.offsetSec ?? 0 : 0)}
@@ -1010,9 +1046,12 @@ export function App() {
                     skeletonScale={skeletonScale}
                     silhouetteMode={silhouetteMode}
                     backShade={backShade}
-                    timeSec={currentTime}
+                    timeSec={visualTime}
                     followPath={follow && !useLiveClock ? camPath : null}
-                    getTime={playback.getTime}
+                    getTime={delayMs ? () => visualTime : playback.getTime}
+                    delayVideo={delayMs > 0 && slot1Choice === "main"}
+                    playing={playback.isPlaying}
+                    rate={playback.playbackRate}
                     clockHandlers={playback.clockHandlers}
                     onClock={playback.bindClock}
                     onError={source.setLoadError}
@@ -1036,7 +1075,7 @@ export function App() {
                           follow: follow && Boolean(focusMemberId), skeletonOpacity, skeletonScale, silhouetteMode, backShade,
                           onSelectTrack: handlePickDancerInVideo,
                         }}
-                        currentTime={currentTime + startSec}
+                        currentTime={visualTime + startSec}
                         playing={playback.isPlaying}
                         rate={playback.playbackRate}
                         mirror={mirror}
@@ -1052,7 +1091,7 @@ export function App() {
                         doc={doc}
                         stageBounds={stageBounds}
                         dancers={dancers}
-                        timeSec={currentTime}
+                        timeSec={visualTime}
                         trailsByTrack={trailsByTrack}
                         memberById={memberById}
                         focusMemberId={focusMemberId}
@@ -1190,8 +1229,11 @@ export function App() {
             </button>
           </div>
 
-          {!isFullscreen && !isPopout && (
+          {(!isPopout || isFullscreen) && (
             <TransportBar
+              key={isFullscreen ? "fullscreen" : "inline"}
+              fullscreen={isFullscreen}
+              firstViewport={firstViewport}
               loading={source.loading}
               audio={doc.audio}
               isPlaying={playback.isPlaying}
@@ -1238,7 +1280,7 @@ export function App() {
                 doc={doc}
                 stageBounds={stageBounds}
                 dancers={dancers}
-                timeSec={currentTime}
+                timeSec={visualTime}
                 trailsByTrack={trailsByTrack}
                 memberById={memberById}
                 focusMemberId={focusMemberId}

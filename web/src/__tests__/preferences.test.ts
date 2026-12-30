@@ -38,6 +38,7 @@ describe("preferences persistence", () => {
         backShade: false,
         follow: false,
         splitMode: 4,
+        videoDelayMs: 150,
         videoOpacity: 0.45,
         skeletonOpacity: 0.65,
         skeletonScale: 1.8,
@@ -54,12 +55,21 @@ describe("preferences persistence", () => {
       backShade: false,
       follow: false,
       splitMode: 4,
+      videoDelayMs: 150,
       videoOpacity: 0.45,
       skeletonOpacity: 0.65,
       skeletonScale: 1.8,
       hideSlotHeaders: true,
       assignMode: true,
     });
+  });
+
+  it("starts without Bluetooth compensation and bounds saved delay in milliseconds", () => {
+    const storage = makeMemoryStorage();
+    for (const [value, expected] of [[undefined, 0], [-10, 0], [700, 500], [150, 150]]) {
+      storage.setItem("formation:prefs:v1", JSON.stringify({ videoDelayMs: value }));
+      expect(loadViewerPreferences(storage).videoDelayMs).toBe(expected);
+    }
   });
 
   it("saves and restores last song id and per-song slot/focus state", () => {
