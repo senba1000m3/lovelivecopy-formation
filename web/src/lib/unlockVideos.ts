@@ -10,7 +10,22 @@ export function applyUnlockedUrls(
   if (!urls || Object.keys(urls).length === 0) return songs;
   return songs.map(song => ({
     ...song,
-    videos: song.videos?.map(v => v.locked && urls[v.id] ? { ...v, locked: false, mediaUrl: urls[v.id] } : v),
+    videos: song.videos?.map(v => {
+      if (!urls[v.id]) return v;
+      if (v.cloudCopy) return { ...v, mediaUrl: urls[v.id] };
+      return v.locked ? { ...v, locked: false, mediaUrl: urls[v.id] } : v;
+    }),
+  }));
+}
+
+export function relockVideos(songs: SongManifestEntry[]): SongManifestEntry[] {
+  saveUnlockedUrls({});
+  return songs.map(song => ({
+    ...song,
+    videos: song.videos?.map(v => {
+      if (v.cloudCopy) return { ...v, mediaUrl: undefined };
+      return v.locked === false ? { ...v, locked: true, mediaUrl: undefined } : v;
+    }),
   }));
 }
 

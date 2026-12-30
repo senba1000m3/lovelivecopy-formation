@@ -1,5 +1,4 @@
 import { syncMutedVideo } from "../lib/syncMutedVideo";
-import { useMutedYouTube } from "../hooks/useMutedYouTube";
 import { labelAt, type LabelBox } from "../lib/memberLabels";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Upload } from "lucide-react";
@@ -102,13 +101,7 @@ export function VideoStage({
   const youtubeId = source.kind === "youtube" ? source.id : null;
   const [inAd, setInAd] = useState(false);
   const [ytInteract, setYtInteract] = useState(false);
-  const delayed = useMutedYouTube(
-    delayVideo && youtubeId ? youtubeId : undefined, startSec + timeSec,
-    !inAd && !ytInteract, playing && timeSec > 0, rate, true,
-  );
-  const showDelayed = delayVideo && !inAd && !ytInteract && !!delayed.clock && !delayed.failed;
-  const adVisible = inAd || (showDelayed && delayed.inAd);
-  const allowYtPointer = source.kind === "youtube" && (adVisible || ytInteract);
+  const allowYtPointer = source.kind === "youtube" && (inAd || ytInteract);
   const mirrorVideo = allowYtPointer ? false : mirror !== (source.kind === "youtube" && source.flipped === true);
   const fileUrl = source.kind === "file" ? source.url : null;
 
@@ -182,7 +175,7 @@ export function VideoStage({
     const mediaW = video && video.videoWidth > 0 ? video.videoWidth : doc.video.width || 1280;
     const mediaH = video && video.videoHeight > 0 ? video.videoHeight : doc.video.height || 720;
     const fit = computeContainRect(rect.width, rect.height, mediaW, mediaH);
-    if (!followPath) return { fit, mediaW, mediaH, mirror };
+    if (!followPath || allowYtPointer) return { fit, mediaW, mediaH, mirror };
     const docW = doc.video.width || mediaW;
     const docH = doc.video.height || mediaH;
     const fps = doc.video.fps || 30;
@@ -216,7 +209,7 @@ export function VideoStage({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, rect.width, rect.height);
       labelBoxes.current = [];
-      if (!showOverlay || (source.kind === "none" && loading)) return;
+      if (!showOverlay || allowYtPointer || (source.kind === "none" && loading)) return;
       labelBoxes.current = drawOverlay(ctx, geometry, {
         doc,
         dancers,
@@ -245,7 +238,7 @@ export function VideoStage({
       ro.disconnect();
       if (zoomEl) zoomEl.style.transform = "";
     };
-  }, [backShade, dancers, doc, estimates, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, silhouetteMode, skeletonOpacity, skeletonScale, source.kind]);
+  }, [allowYtPointer, backShade, dancers, doc, estimates, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, silhouetteMode, skeletonOpacity, skeletonScale, source.kind]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const box = boxRef.current;
@@ -287,18 +280,9 @@ export function VideoStage({
       <div ref={zoomRef} className={`${allowYtPointer ? "pointer-events-auto z-10" : "pointer-events-none"} absolute inset-0 origin-top-left will-change-transform`}>
         <div
           className={`h-full w-full transition-transform duration-150 ${mirrorVideo ? "-scale-x-100" : ""}`}
-          style={{ opacity: videoOpacity }}
+          style={{ opacity: allowYtPointer ? 1 : videoOpacity }}
         >
-          {source.kind === "youtube" && (
-            <div className="relative h-full w-full">
-              <div ref={hostRef} className={`yt-host h-full w-full ${allowYtPointer ? "yt-interact" : ""}`} />
-              {delayVideo && (
-                <div className={`absolute inset-0 bg-black ${showDelayed ? "" : "invisible"}`}>
-                  <div ref={delayed.ytHostRef} className={`yt-host h-full w-full ${delayed.inAd ? "yt-interact" : ""}`} />
-                </div>
-              )}
-            </div>
-          )}
+          {source.kind === "youtube" && <div ref={hostRef} className={`yt-host h-full w-full ${allowYtPointer ? "yt-interact" : ""}`} />}
           {source.kind === "file" && (
             <video
               hidden={delayVideo}
@@ -326,20 +310,17 @@ export function VideoStage({
           aria-pressed={allowYtPointer}
           title="YouTube プレーヤーを直接クリック（広告スキップ・バナーを閉じる）"
           className={`absolute right-2 top-2 z-20 rounded px-2 py-0.5 text-[11px] font-medium backdrop-blur transition ${
-            adVisible
+            inAd
               ? "bg-amber-500/90 text-black"
               : ytInteract
                 ? "bg-accent text-fg"
                 : "bg-black/55 text-white/80 hover:bg-black/80 hover:text-white"
           }`}
         >
-          {adVisible ? "広告中・スキップ可" : ytInteract ? "YT操作中（終了）" : "YT操作"}
+          {inAd ? "広告中・スキップ可" : ytInteract ? "YT操作中（終了）" : "YT操作"}
         </button>
       )}
 
-      {delayVideo && youtubeId && delayed.failed && (
-        <span className="absolute left-2 top-2 z-20 bg-black/80 p-1 text-xs text-white">映像の遅延補正を開始できませんでした</span>
-      )}
       {source.kind === "none" && (
         <div
           role="status"

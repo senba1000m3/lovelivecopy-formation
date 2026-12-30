@@ -61,7 +61,7 @@ export function useMutedYouTube(
     clock.setRate(rate);
     if (shouldPlay) clock.play();
     else clock.pause();
-  }, [clock, shouldPlay, rate, inAd]);
+  }, [clock, shouldPlay, rate]);
 
   useEffect(() => {
     const now = performance.now();

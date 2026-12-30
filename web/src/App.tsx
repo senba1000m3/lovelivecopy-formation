@@ -1,4 +1,4 @@
-import { unlockVideos } from "./lib/unlockVideos";
+import { relockVideos, unlockVideos } from "./lib/unlockVideos";
 import {
   loadSongViewState,
   loadViewerPreferences,
@@ -442,7 +442,8 @@ export function App() {
   const songVideos = [...originalVideos, ...savedVideos].filter(v => !v.locked && !lockedVideos.some(item => item.id === v.id));
   const findVideo = (id: string) => songVideos.find(v => v.id === id);
   const separateTracking = Boolean(headerSong?.trackingSourceId);
-  const useLiveClock = separateTracking && source.videoSource.kind === "youtube";
+  const useLiveClock = separateTracking && (source.videoSource.kind === "youtube" ||
+    (source.videoSource.kind === "file" && songVideos[0]?.localUrl === source.videoSource.url));
   const defaultView = useLiveClock ? "skeleton" : "main";
   const trackedAlternates = songVideos.slice(1).filter(v => v.trackingFile);
   const skeletonSource = (choice: string) => trackedAlternates.find(v => choice === `skeleton:${v.id}`);
@@ -456,6 +457,13 @@ export function App() {
     ["main", "3d", "radar"].includes(firstSlot) || findVideo(firstSlot) ? firstSlot : defaultView
   );
   const startSec = source.song?.trimStartSec ?? 0;
+  // Keep the overlay on the original YouTube frame. Independent views use visualTime.
+  const youtubeMain = source.videoSource.kind === "youtube";
+  const mainTime = youtubeMain ? currentTime : visualTime;
+  const mainDancers = useMemo(
+    () => slot1Choice === "main" && mainTime !== visualTime ? interpolateDancersAtTime(doc, mainTime) : dancers,
+    [slot1Choice, mainTime, visualTime, doc, dancers],
+  );
   const renderSkeleton = (choice: string) => {
     const props = {
       memberById, focusMemberId, selectedTrackId, mirror, motionEnabled, skeletonOpacity, skeletonScale, silhouetteMode, backShade,
@@ -556,8 +564,9 @@ export function App() {
     }
   };
   const renderViewSelector = (idx: 0 | 1 | 2 | null, choice: string) => {
-    const locked = lockedVideos.length > 0;
-    const protectedSong = locked || originalVideos.some(v => v.locked === false);
+    const cloud = originalVideos.filter(v => v.cloudCopy && !v.localUrl);
+    const locked = lockedVideos.length > 0 || cloud.some(v => !v.mediaUrl);
+    const protectedSong = locked || cloud.length > 0 || originalVideos.some(v => v.locked === false);
     const action = locked ? "映像のロックを解除" : "映像を再ロック";
     const Icon = locked ? Lock : LockOpen;
     return (
@@ -567,14 +576,10 @@ export function App() {
             aria-label={action} title={action} disabled={source.loading}
             onClick={() => {
               if (locked) {
-                chooseView(idx, `locked:${lockedVideos[0].id}`);
+                chooseView(idx, `locked:${lockedVideos[0]?.id ?? ""}`);
                 return;
               }
-              const songs = source.songs.map(song => ({
-                ...song,
-                videos: song.videos?.map(video => video.locked === false
-                  ? { ...video, locked: true, mediaUrl: undefined } : video),
-              }));
+              const songs = relockVideos(source.songs);
               const entry = songs.find(song => song.id === headerSong?.id);
               if (entry) {
                 source.setSongs(songs);
@@ -753,7 +758,7 @@ export function App() {
                 if (!entry || !dialog.open || dialog !== lockDialog.current) return;
                 source.setSongs(songs);
                 await source.selectSong(entry, true);
-                chooseView(target.idx, target.idx === null && entry.videos?.[0]?.id === target.id ? "main" : target.id);
+                if (target.id) chooseView(target.idx, target.idx === null && entry.videos?.[0]?.id === target.id ? "main" : target.id);
                 dialog.close();
               } catch {
                 setUnlockError("パスワードが正しくありません。");
@@ -929,7 +934,9 @@ export function App() {
                           onChange={e => setVideoDelayMs(Number(e.target.value))} />
                         <span className="w-12 text-right font-mono tabular-nums">{videoDelayMs} ms</span>
                       </label>
-                      <p className="text-[11px] text-mute">音が遅れて聞こえるときは、映像と骨格を遅らせます。</p>
+                      <p className="text-[11px] text-mute">{youtubeMain
+                        ? "比較映像・骨格のみ・3Dに適用します。YouTubeの主映像とその上の骨格は補正されません。"
+                        : "音が遅れて聞こえるときは、映像と骨格を遅らせます。"}</p>
                       {syncTestButton}
                     </div>
                   )}
@@ -1032,7 +1039,7 @@ export function App() {
                     source={source.videoSource}
                     loading={source.loading}
                     doc={doc}
-                    dancers={dancers}
+                    dancers={mainDancers}
                     memberById={memberById}
                     focusMemberId={focusMemberId}
                     selectedTrackId={selectedTrackId}
@@ -1044,10 +1051,10 @@ export function App() {
                     skeletonScale={skeletonScale}
                     silhouetteMode={silhouetteMode}
                     backShade={backShade}
-                    timeSec={visualTime}
+                    timeSec={mainTime}
                     followPath={follow && !useLiveClock ? camPath : null}
-                    getTime={delayMs ? () => visualTime : playback.getTime}
-                    delayVideo={delayMs > 0 && slot1Choice === "main"}
+                    getTime={!youtubeMain && delayMs ? () => mainTime : playback.getTime}
+                    delayVideo={source.videoSource.kind === "file" && delayMs > 0 && slot1Choice === "main"}
                     playing={playback.isPlaying}
                     rate={playback.playbackRate}
                     clockHandlers={playback.clockHandlers}

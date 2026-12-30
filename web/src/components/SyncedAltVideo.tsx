@@ -79,7 +79,7 @@ export function SyncedAltVideo({ source, currentTime, playing, rate, mirror, tra
           {wait ? `映像開始まであと${wait}秒` : "映像は終了しました"}
         </div>
       )}
-      <div ref={media} className={`${allowYtPointer ? "pointer-events-auto z-10" : "pointer-events-none"} absolute inset-0 origin-top-left`} style={{ opacity: videoOpacity }}>
+      <div ref={media} className={`${allowYtPointer ? "pointer-events-auto z-10" : "pointer-events-none"} absolute inset-0 origin-top-left`} style={{ opacity: allowYtPointer ? 1 : videoOpacity }}>
         {localSrc ? (
           <video
             ref={videoRef}

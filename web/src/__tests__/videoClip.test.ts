@@ -1,12 +1,46 @@
 import { describe, expect, it, vi } from "vitest";
 import songs from "../../public/songs/index.json";
 import { resolvePracticeVideos, videoClipTime, type SongVideoSource } from "../lib/songLoader";
+import { applyUnlockedUrls, relockVideos } from "../lib/unlockVideos";
 
 function source(id: string): SongVideoSource {
   return songs.flatMap<SongVideoSource>(song => song.videos ?? []).find(video => video.id === id)!;
 }
 
 describe("synchronized reference videos", () => {
+  it("uses the protected cloud copy only when unlocked and no local file exists", async () => {
+    const song = songs.find(s => s.id === "aeG8SRFnLr4")!;
+    const url = "https://example.com/practice.mp4";
+    const [unlocked] = applyUnlockedUrls([song], { [song.id]: url });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+    try {
+      expect((await resolvePracticeVideos(unlocked)).videos?.[0].mediaUrl).toBe(url);
+      const [locked] = relockVideos([unlocked]);
+      const main = (await resolvePracticeVideos(locked)).videos?.[0];
+      expect(main?.mediaUrl).toBeUndefined();
+      expect(main?.youtubeId).toBe(song.id);
+      vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { headers: { "Content-Type": "video/mp4" } })));
+      const local = (await resolvePracticeVideos(unlocked)).videos?.[0];
+      expect(local?.localUrl).toMatch(/aeG8SRFnLr4\.mp4$/);
+      expect(local?.mediaUrl).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("uses local MP4s for single-camera songs and tracked references", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { headers: { "Content-Type": "video/mp4" } })));
+    try {
+      const single = await resolvePracticeVideos(songs.find(s => s.id === "NipPR9qulwg")!);
+      expect(single.videos?.[0].localUrl).toMatch(/videos\/NipPR9qulwg\.mp4$/);
+      const song = await resolvePracticeVideos(songs.find(s => s.id === "aeG8SRFnLr4")!);
+      expect(song.videos?.[0].localUrl).toMatch(/videos\/aeG8SRFnLr4\.mp4$/);
+      const focus = song.videos?.find(v => v.id === "GqePp8gJB_M");
+      expect(focus?.localUrl).toMatch(/videos\/GqePp8gJB_M\.mp4$/);
+      expect(focus?.offsetSec).toBe(-1.09);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("aligns 103期 Fes×LIVE choreography at the opening turn and final chorus", () => {
     const fes = source("9NMrFnUjguM");
     expect(videoClipTime(fes, 6.52).seconds).toBeCloseTo(4.677, 2);
@@ -36,6 +70,7 @@ describe("synchronized reference videos", () => {
     try {
       const solo = await resolvePracticeVideos(songs.find(s => s.id === "BV1FATX6qESU")!);
       expect(solo.videos?.[0].youtubeId).toBe("rU6rswE_bec");
+      expect(Boolean(solo.videos?.[0].localUrl)).toBe(status === 200);
       const tv = await resolvePracticeVideos(songs.find(s => s.id === "3EtwPz1_MGo")!);
       expect([...solo.videos!, ...tv.videos!].some(v => v.id.startsWith("BV") || v.mediaUrl)).toBe(false);
       expect(probe).not.toHaveBeenCalledWith(expect.stringContaining("videos/BV"), expect.anything());

@@ -51,10 +51,10 @@ export function ReferenceOverlay({ file, media, time, mirror, options, passthrou
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const fit = computeContainRect(w, h, mediaW, mediaH);
-    const zoom = path ? followTransform(viewRect(path, time * fps, mediaW, mediaH),
+    const zoom = path && !passthrough ? followTransform(viewRect(path, time * fps, mediaW, mediaH),
       mediaW, mediaH, fit, mirror) : null;
     media.current.style.transform = zoom ? `translate(${zoom.tx}px, ${zoom.ty}px) scale(${zoom.k})` : "";
-    if (!showOverlay) return;
+    if (!showOverlay || passthrough) return;
     const geometry = { fit: zoom?.fit ?? fit, mediaW, mediaH, mirror };
     const dancers = interpolateDancersAtTime(doc, time);
     const estimates = motionEnabled ? estimateMotion(doc, dancers, time) : undefined;

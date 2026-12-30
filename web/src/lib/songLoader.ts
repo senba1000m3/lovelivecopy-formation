@@ -14,6 +14,7 @@ export interface SongVideoSource {
   bilibiliId?: string;
   mediaUrl?: string;
   locked?: boolean;
+  cloudCopy?: boolean;
   localUrl?: string;
   flipped?: boolean;
   offsetSec?: number;
@@ -313,29 +314,32 @@ export async function fetchManifest(): Promise<SongManifestEntry[]> {
 }
 
 export async function resolvePracticeVideos(song: SongManifestEntry): Promise<SongManifestEntry> {
-  if (!song.videos) return song;
-  const available = song.videos.filter(v => !v.locked);
-  if (!song.preferLocalVideos) return { ...song, videos: available };
-  const videos = await Promise.all(available.map(async video => {
-    if (video.mediaUrl) return video;
+  const sources: SongVideoSource[] = song.videos ?? [
+    { id: song.youtubeId, youtubeId: song.youtubeId, label: "定点カメラ" },
+  ];
+  const available = sources.filter(v => !v.locked);
+  if (song.preferLocalVideos === false) return { ...song, videos: available };
+  async function resolveVideo(video: SongVideoSource) {
+    if (video.mediaUrl && !video.cloudCopy) return video;
     const localUrl = baseUrl(`videos/${encodeURIComponent(video.id)}.mp4`);
     try {
       const res = await fetch(localUrl, { method: "HEAD", signal: AbortSignal.timeout(3000) });
       if (res.ok && res.headers.get("Content-Type")?.startsWith("video/mp4")) {
-        return { ...video, localUrl };
+        return { ...video, localUrl, mediaUrl: undefined };
       }
     } catch {
       // A failed local probe can still fall back to YouTube.
     }
     if (video.youtubeId && video.localUrl) return { ...video, localUrl: undefined };
     return video;
-  }));
+  }
+  const videos = await Promise.all(available.map(resolveVideo));
   const tracked = videos.find(v => v.id === song.trackingSourceId);
   if (tracked?.localUrl || tracked?.mediaUrl) {
     return { ...song, trackingSourceId: undefined, videos: [tracked, ...videos.filter(v => v !== tracked)] };
   }
   if (song.trackingSourceId && !videos.some(v => v.youtubeId === song.youtubeId)) {
-    const live = { id: song.youtubeId, youtubeId: song.youtubeId, label: "ライブ（大阪 Day 1・同期）", offsetSec: song.fallbackOffsetSec };
+    const live = await resolveVideo({ id: song.youtubeId, youtubeId: song.youtubeId, label: "ライブ（大阪 Day 1・同期）", offsetSec: song.fallbackOffsetSec });
     return { ...song, videos: [live, ...videos.map(v => v === tracked ? { ...v, trackingFile: undefined } : v)] };
   }
   return { ...song, videos };

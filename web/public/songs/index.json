@@ -72,6 +72,7 @@
       {
         "id": "XohHORfR39E",
         "label": "ダンス練習（固定カメラ）",
+        "cloudCopy": true,
         "youtubeId": "XohHORfR39E",
         "offsetSec": 0
       },
@@ -96,6 +97,7 @@
       {
         "id": "QQPN7J4eBWs",
         "label": "定点（Blooming's）",
+        "cloudCopy": true,
         "youtubeId": "QQPN7J4eBWs"
       },
       {
@@ -128,6 +130,7 @@
       {
         "id": "aeG8SRFnLr4",
         "label": "定点（IDOL☆FESTA）",
+        "cloudCopy": true,
         "youtubeId": "aeG8SRFnLr4"
       },
       {
@@ -140,6 +143,7 @@
       {
         "id": "GqePp8gJB_M",
         "label": "ダンスフォーカス",
+        "cloudCopy": true,
         "youtubeId": "GqePp8gJB_M",
         "offsetSec": -1.09,
         "clipEndSec": 95,
@@ -167,6 +171,7 @@
       {
         "id": "cYus4NQJAhY",
         "label": "定点（Planet♡nine）",
+        "cloudCopy": true,
         "youtubeId": "cYus4NQJAhY"
       },
       {
@@ -196,6 +201,7 @@
       {
         "id": "SCJpVnb1T88",
         "label": "定点（9μHz）",
+        "cloudCopy": true,
         "youtubeId": "SCJpVnb1T88"
       },
       {
@@ -241,6 +247,13 @@
         "label": "8th Live 大阪 Day1",
         "offsetSec": -1.502,
         "locked": true
+      },
+      {
+        "id": "rU6rswE_bec",
+        "label": "ライブ（大阪 Day 1・同期）",
+        "cloudCopy": true,
+        "youtubeId": "rU6rswE_bec",
+        "offsetSec": -0.353
       }
     ],
     "preferLocalVideos": true
@@ -258,6 +271,7 @@
       {
         "id": "wgsIbUoWqQM",
         "label": "定点（1stソロ衣装・フル）",
+        "cloudCopy": true,
         "youtubeId": "wgsIbUoWqQM",
         "trackingFile": "songs/wgsIbUoWqQM.json"
       },
@@ -302,6 +316,7 @@
       {
         "id": "3EtwPz1_MGo",
         "label": "定点（1stソロ衣装・TVサイズ）",
+        "cloudCopy": true,
         "youtubeId": "3EtwPz1_MGo",
         "trackingFile": "songs/3EtwPz1_MGo.json"
       },
@@ -404,6 +419,7 @@
       {
         "id": "m2mF2kBSY6E",
         "label": "リンクラ 定点",
+        "cloudCopy": true,
         "youtubeId": "m2mF2kBSY6E",
         "localUrl": "/videos/m2mF2kBSY6E.mp4",
         "flipped": true,
